@@ -12,3 +12,63 @@ dependencies = []
 [build-system]
 requires = ["uv_build>=0.13.13,<0.14.0"]
 build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "prek>=0.6.1",
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff.lint]
+# Ruff defaults (E4, E7, E9, F) plus import sorting, bugbear, pyupgrade, simplify.
+select = ["E4", "E7", "E9", "F", "I", "B", "UP", "SIM"]
+
+[[tool.prek.repos]]
+repo = "https://github.com/pre-commit/pre-commit-hooks"
+rev = "v6.0.0"
+
+[[tool.prek.repos.hooks]]
+id = "trailing-whitespace"
+
+[[tool.prek.repos.hooks]]
+id = "end-of-file-fixer"
+
+[[tool.prek.repos.hooks]]
+id = "check-merge-conflict"
+
+[[tool.prek.repos.hooks]]
+id = "check-yaml"
+
+[[tool.prek.repos.hooks]]
+id = "check-toml"
+
+[[tool.prek.repos.hooks]]
+id = "check-added-large-files"
+
+[[tool.prek.repos]]
+repo = "https://github.com/astral-sh/ruff-pre-commit"
+rev = "v0.17.6"
+
+[[tool.prek.repos.hooks]]
+id = "ruff-check"
+args = ["--fix"]
+
+[[tool.prek.repos.hooks]]
+id = "ruff-format"
+
+[[tool.prek.repos]]
+repo = "https://github.com/astral-sh/ty-pre-commit"
+rev = "v1.3.0"
+
+[[tool.prek.repos.hooks]]
+id = "ty"
+
+[[tool.prek.repos]]
+repo = "https://github.com/astral-sh/uv-pre-commit"
+rev = "0.13.13"
+
+[[tool.prek.repos.hooks]]
+id = "uv-lock"
