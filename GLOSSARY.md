@@ -10,7 +10,7 @@ The user's complete collection of **Contacts** across all **Accounts**.
 _Avoid_: contacts list, contacts database
 
 **Contact**:
-A person or organization in the **Address Book**, as presented by the Contacts framework's unified view — one **Contact** may combine records from several **Accounts**.
+A person or organization in the **Address Book**, as presented by the Contacts framework's unified view — one **Contact** may combine records from several **Accounts**. It is a presentation over those records, not one of them: its identifier names the unified whole, and an edit to it reaches every record it combines.
 _Avoid_: person, vCard, card, record
 
 **Account**:
