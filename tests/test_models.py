@@ -1,11 +1,19 @@
 """Tests for the pure-Python value models (S2 seam)."""
 
+import dataclasses
 import datetime
 from dataclasses import FrozenInstanceError
 
 import pytest
 
-from macos_contacts import DateComponents, Label, LabeledValue, PhoneNumber
+from macos_contacts import (
+    Contact,
+    ContactType,
+    DateComponents,
+    Label,
+    LabeledValue,
+    PhoneNumber,
+)
 
 
 class TestLabel:
@@ -136,3 +144,57 @@ class TestDateComponentsStr:
 
     def test_year_month_only(self) -> None:
         assert str(DateComponents(year=1980, month=2, day=None)) == "1980-02"
+
+
+def _contact() -> Contact:
+    """A minimal well-formed Contact with fictional data.
+
+    Each call builds a fresh ``object()`` as ``raw``, so two independently
+    built contacts never share the escape hatch.
+    """
+    return Contact(
+        identifier="ABC-DEF-1234",
+        contact_type=ContactType.person,
+        given_name="Erika",
+        middle_name="",
+        family_name="Mustermann",
+        previous_family_name="",
+        name_prefix="",
+        name_suffix="",
+        nickname="",
+        phonetic_given_name="",
+        phonetic_middle_name="",
+        phonetic_family_name="",
+        phonetic_organization_name="",
+        organization_name="",
+        department_name="",
+        job_title="",
+        phone_numbers=[],
+        email_addresses=[],
+        postal_addresses=[],
+        url_addresses=[],
+        dates=[],
+        birthday=None,
+        non_gregorian_birthday=None,
+        instant_message_addresses=[],
+        social_profiles=[],
+        contact_relations=[],
+        creation_date=None,
+        modification_date=None,
+        image_data_available=False,
+        raw=object(),
+    )
+
+
+class TestContactEquality:
+    """The value of a Contact is its structured fields; ``raw`` is not part of it."""
+
+    def test_identical_fields_with_different_raw_compare_equal(self) -> None:
+        assert _contact() == _contact()
+
+    def test_replacing_raw_preserves_equality(self) -> None:
+        assert dataclasses.replace(_contact(), raw=object()) == _contact()
+
+    def test_a_structured_field_difference_still_compares_unequal(self) -> None:
+        different = dataclasses.replace(_contact(), given_name="Max")
+        assert _contact() != different

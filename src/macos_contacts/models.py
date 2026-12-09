@@ -8,7 +8,7 @@ except ``Label`` (ADR-0004), the one name whose vocabulary the wrapper owns.
 import calendar
 import datetime
 import enum
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Generic, TypeVar
 
 _MAX_DAY_BY_MONTH = {4: 30, 6: 30, 9: 30, 11: 30}
@@ -213,7 +213,9 @@ class Contact:
 
     Eagerly converted at the boundary (ADR-0001): every structured field is
     present, image blobs excepted (``image_data_available`` carries the flag).
-    ``raw`` keeps the underlying ObjC object as the escape hatch.
+    ``raw`` keeps the underlying ObjC object as the escape hatch — it is not
+    part of the value: two contacts with identical structured fields compare
+    equal regardless of their ``raw`` objects.
     """
 
     identifier: str
@@ -245,7 +247,7 @@ class Contact:
     creation_date: datetime.datetime | None
     modification_date: datetime.datetime | None
     image_data_available: bool
-    raw: Any
+    raw: Any = field(compare=False)
 
     @property
     def full_name(self) -> str:
