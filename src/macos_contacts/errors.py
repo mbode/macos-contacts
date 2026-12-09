@@ -13,3 +13,14 @@ class ConversionWarning(UserWarning):
 
 class PermissionDenied(PermissionError):
     """Contacts access is denied or restricted (the stdlib permission model)."""
+
+
+class FetchError(RuntimeError):
+    """A fetch from the Address Book failed (a store-level Contacts error).
+
+    Raised by ``contacts()``, ``search()``, and ``get()`` when the
+    framework reports the fetch itself failed — never for a missing
+    identifier, and never for a permissions problem (that is
+    :class:`PermissionDenied`). Subclasses ``RuntimeError``, which fetch
+    failures raised bare in 0.1.0, so existing handlers keep working.
+    """

@@ -7,7 +7,7 @@ if sys.platform != "darwin":
         "macos-contacts requires macOS: it wraps the macOS Contacts framework."
     )
 
-from macos_contacts.errors import ConversionWarning, PermissionDenied
+from macos_contacts.errors import ConversionWarning, FetchError, PermissionDenied
 from macos_contacts.models import (
     Contact,
     ContactRelation,
@@ -30,6 +30,7 @@ __all__ = [
     "ContactsStore",
     "ConversionWarning",
     "DateComponents",
+    "FetchError",
     "InstantMessageAddress",
     "Label",
     "LabeledValue",

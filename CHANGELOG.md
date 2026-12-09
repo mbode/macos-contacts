@@ -7,7 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `FetchError` (a `RuntimeError` subclass) raised when the Contacts framework
+  fails a fetch — previously a bare `RuntimeError`, so existing handlers keep
+  working.
+- `AuthorizationStatus.unknown`: a status value a future macOS may add that
+  this wrapper does not know yet resolves to `unknown` instead of raising
+  `ValueError`, keeping `authorization_status`'s never-raises contract true.
+  `authorize()` treats it as not granted.
+
 ### Changed
+- `get()` raises `FetchError` when the fetch fails instead of silently
+  returning `None`; `None` now means "no such identifier" exclusively.
 - Widened the supported Python floor from 3.14 to 3.11, the oldest Python
   supported by the pinned pyobjc-framework-Contacts 13.1, verified by a CI
   matrix over 3.11–3.14. `LabeledValue` was re-spelled from PEP 695 to the
@@ -18,6 +29,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fetches of the same contact compare equal. This restores the intended
   value semantics of the frozen model; `.raw` still carries the untouched
   original.
+
+### Documentation
+- `Contact.full_name`'s docstring now claims only what the property does —
+  a locale-unaware given-then-family join whose organization-name fallback
+  mirrors CNContactFormatter — and ADR-0005 records the sanctioned
+  deviation from the mirroring rule.
+- `DateComponents.__str__` now documents that vCard partial dates cannot
+  express a year and day without a month, so the day is dropped in that
+  case.
+- README documents label comparison rules: canonical spellings, verbatim
+  decoding of unknown labels, and exact (case-sensitive) string equality.
 
 ## [0.1.0] - 2026-12-09
 
