@@ -3,6 +3,16 @@
 A higher-level, Pythonic wrapper around the macOS Contacts framework, built on
 [pyobjc-framework-Contacts].
 
+## Installation
+
+Requires macOS and Python 3.14+.
+
+```bash
+pip install macos-contacts
+# or, in a uv-managed project
+uv add macos-contacts
+```
+
 ## Usage
 
 ```python
@@ -49,6 +59,10 @@ for contact in contacts:
 
 Design decisions are recorded in `docs/adr/`; the domain language lives in
 `GLOSSARY.md`.
+
+## Versioning
+
+This project follows [semantic versioning](https://semver.org/).
 
 ## Development
 

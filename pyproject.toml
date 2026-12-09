@@ -6,10 +6,27 @@ readme = "README.md"
 authors = [
     { name = "Maximilian Bode", email = "maximilian.bode@tngtech.com" }
 ]
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.14"
 dependencies = [
     "pyobjc-framework-Contacts>=10",
 ]
+keywords = ["macos", "contacts", "address-book", "pyobjc"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Operating System :: MacOS",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+]
+
+[project.urls]
+Homepage = "https://github.com/mbode/macos-contacts"
+Repository = "https://github.com/mbode/macos-contacts"
+Changelog = "https://github.com/mbode/macos-contacts/blob/main/CHANGELOG.md"
 
 [tool.uv]
 # darwin-only project: constrain resolution so the lock never pretends to

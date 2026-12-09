@@ -1,0 +1,2 @@
+# Checked-in agent tooling is vendored, not project source; keep it out of language stats.
+.agents/** linguist=vendored
