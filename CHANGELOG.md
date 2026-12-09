@@ -7,6 +7,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Write support, value-shaped like the reads (`docs/adr/0006`):
+  - `add(contact)` — create the contact in the default container and
+    return the stored value under the store-assigned identifier; the
+    input's `identifier` is ignored.
+  - `update(contact)` — write the handed value to the record its
+    identifier addresses, as a surgical diff: only the writable fields
+    that differ from the store's current value are set, on a
+    `mutableCopy` of the fetched raw. A value that differs nowhere
+    skips the save entirely (no `modification_date` bump).
+  - `delete(contact)` — resolve the backing record(s) behind the
+    identifier (the linked members for a linked contact), delete each
+    individually, and re-verify afterwards, because the framework
+    reports success for no-op deletes.
+- `SaveError` (a `RuntimeError` subclass) raised when a save fails,
+  carrying the framework error's `.code` and `.error`. Authorization
+  denial on a save raises the existing `PermissionDenied`. macOS's block
+  on third-party changes to note-bearing contacts
+  (`NSCocoaErrorDomain` 134092) surfaces as a `SaveError` whose message
+  names the escape hatches; partial dates are not pre-validated, so the
+  store's `CNErrorDomain` 302 rejection — naming the offending key
+  paths — surfaces as-is.
+
+### Changed
+- `LabeledValue`'s type parameter is covariant now — it is a frozen value
+  class — so a `LabeledValue` constructed with a narrower inferred value
+  type (a string literal) type-checks against the model's
+  `LabeledValue[str]` field types.
+
+### Fixed
+- `get()` returns `None` for a missing identifier on macOS 27, which
+  reports it as `CNErrorDomain` 200 (`CNErrorCodeRecordDoesNotExist`)
+  where the contract promised `None`; every other fetch error still
+  raises `FetchError`. The write verbs' missing-record semantics build
+  on this.
+
 ## [0.2.0] - 2026-12-09
 
 ### Added

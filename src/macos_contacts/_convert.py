@@ -1,8 +1,10 @@
-"""Raw CNContact -> Contact conversion (private, store-free module).
+"""Raw CNContact <-> Contact conversion (private, store-free module).
 
 Every field is defined exactly once in ``_SPEC``: the wrapper field name,
-the Contacts fetch key, and the converter. ``KEYS_TO_FETCH`` derives from
-the same table, so the model and the fetch can never drift apart.
+the Contacts fetch key, the raw->model converter, and the model->raw write
+converter (``None`` for read-only fields). ``KEYS_TO_FETCH`` and
+``WRITABLE_FIELDS`` derive from the same table, so the model, the fetch,
+and the write path can never drift apart.
 
 Malformed source data degrades instead of raising (ADR-0001): scalar
 fields become ``None``, malformed entries are skipped from lists, and a
@@ -17,10 +19,21 @@ from __future__ import annotations
 import datetime
 import re
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Any
 
-from macos_contacts._pyobjc import CNContactTypeOrganization, CNContactTypePerson
+from macos_contacts._pyobjc import (
+    CNContactRelation,
+    CNContactTypeOrganization,
+    CNContactTypePerson,
+    CNLabeledValue,
+    CNMutableContact,
+    CNMutableInstantMessageAddress,
+    CNMutablePostalAddress,
+    CNMutableSocialProfile,
+    CNPhoneNumber,
+    NSDateComponents,
+)
 from macos_contacts.errors import ConversionWarning
 from macos_contacts.models import (
     Contact,
@@ -94,6 +107,14 @@ _LABELS: dict[str, str] = {
     "_$!<Wife>!$_": Label.WIFE,
 }
 
+#: The inverse of ``_LABELS``: canonical word -> envelope form. The write
+#: path uses it to restore Apple's standard labels (ADR-0004's write-side
+#: counterpart); the envelope *is* the runtime value of the CNLabel*
+#: constants, so no constant lookup is needed.
+_LABELS_REVERSE: dict[str, str] = {
+    canonical: envelope for envelope, canonical in _LABELS.items()
+}
+
 
 def _label(value: Any) -> Label | None:
     """Normalize a raw label into the wrapper's owned vocabulary (ADR-0004).
@@ -115,6 +136,20 @@ def _label(value: Any) -> Label | None:
     if match is not None:
         return Label(match.group(1))
     return Label(text)
+
+
+def _encoded_label(label: Label | None) -> str | None:
+    """Model label -> storage form: the inverse of :func:`_label`.
+
+    Known canonical words go back into Apple's envelope so Contacts.app
+    keeps showing standard labels; everything else writes verbatim —
+    plain-era standard constants (``"iPhone"``, ``"iCloud"``) and custom
+    labels have no envelope to restore (ADR-0004).
+    """
+    if label is None:
+        return None
+    word = str(label)
+    return _LABELS_REVERSE.get(word, word)
 
 
 def _date_components(raw: Any) -> DateComponents | None:
@@ -182,6 +217,80 @@ def _contact_relation(raw: Any) -> ContactRelation:
     return ContactRelation(name=_opt_str(raw.name()))
 
 
+def _identity(value: Any) -> Any:
+    """Pass a model value straight through: pyobjc bridges str and None."""
+    return value
+
+
+def _ns_date_components(value: DateComponents | None) -> Any:
+    """Model -> ``NSDateComponents``; ``None`` clears the property, and
+    unset calendar units are the sentinel NSDateComponents itself reads
+    back as unset (measured)."""
+    if value is None:
+        return None
+    raw = NSDateComponents.alloc().init()
+    raw.setYear_(value.year if value.year is not None else _NSDATECOMPONENTS_UNSET)
+    raw.setMonth_(value.month if value.month is not None else _NSDATECOMPONENTS_UNSET)
+    raw.setDay_(value.day if value.day is not None else _NSDATECOMPONENTS_UNSET)
+    return raw
+
+
+def _cn_phone_number(value: PhoneNumber) -> Any:
+    return CNPhoneNumber.phoneNumberWithStringValue_(value.string_value)
+
+
+def _cn_postal_address(value: PostalAddress) -> Any:
+    postal = CNMutablePostalAddress.alloc().init()
+    postal.setStreet_(value.street)
+    postal.setSubLocality_(value.sub_locality)
+    postal.setCity_(value.city)
+    postal.setSubAdministrativeArea_(value.sub_administrative_area)
+    postal.setState_(value.state)
+    postal.setPostalCode_(value.postal_code)
+    postal.setCountry_(value.country)
+    postal.setISOCountryCode_(value.iso_country_code)
+    # formattedAddress is Apple-derived (geocoding): never written back.
+    return postal
+
+
+def _cn_instant_message_address(value: InstantMessageAddress) -> Any:
+    address = CNMutableInstantMessageAddress.alloc().init()
+    address.setUsername_(value.username)
+    address.setService_(value.service)
+    return address
+
+
+def _cn_social_profile(value: SocialProfile) -> Any:
+    profile = CNMutableSocialProfile.alloc().init()
+    profile.setUsername_(value.username)
+    profile.setUserIdentifier_(value.user_identifier)
+    profile.setUrlString_(value.url_string)
+    profile.setService_(value.service)
+    profile.setDisplayname_(value.displayname)
+    return profile
+
+
+def _cn_contact_relation(value: ContactRelation) -> Any:
+    # pyobjc does not export CNMutableContactRelation (measured);
+    # CNContactRelation's initializer carries the name.
+    return CNContactRelation.alloc().initWithName_(value.name)
+
+
+def _from_labeled_list(convert_value: Callable[[Any], Any]) -> Callable[[Any], Any]:
+    """Adapt a value converter to model Labeled Value lists (write side).
+    pyobjc bridges the resulting list to NSArray at the setter call."""
+
+    def convert(labeled_values: Any) -> Any:
+        return [
+            CNLabeledValue.labeledValueWithLabel_value_(
+                _encoded_label(entry.label), convert_value(entry.value)
+            )
+            for entry in labeled_values
+        ]
+
+    return convert
+
+
 def _degrade(key: str, identifier: str, exc: Exception) -> str:
     return (
         f"Contacts key {key!r} of contact {identifier!r} held malformed data "
@@ -228,50 +337,104 @@ def _labeled_list(
     return convert
 
 
-_SPEC: dict[str, tuple[str, Callable[[Any, str, str], Any]]] = {
-    "identifier": ("identifier", _plain(_opt_str)),
-    "contact_type": ("contactType", _plain(_contact_type)),
-    "given_name": ("givenName", _plain(_opt_str)),
-    "middle_name": ("middleName", _plain(_opt_str)),
-    "family_name": ("familyName", _plain(_opt_str)),
-    "previous_family_name": ("previousFamilyName", _plain(_opt_str)),
-    "name_prefix": ("namePrefix", _plain(_opt_str)),
-    "name_suffix": ("nameSuffix", _plain(_opt_str)),
-    "nickname": ("nickname", _plain(_opt_str)),
-    "phonetic_given_name": ("phoneticGivenName", _plain(_opt_str)),
-    "phonetic_middle_name": ("phoneticMiddleName", _plain(_opt_str)),
-    "phonetic_family_name": ("phoneticFamilyName", _plain(_opt_str)),
-    "phonetic_organization_name": ("phoneticOrganizationName", _plain(_opt_str)),
-    "organization_name": ("organizationName", _plain(_opt_str)),
-    "department_name": ("departmentName", _plain(_opt_str)),
-    "job_title": ("jobTitle", _plain(_opt_str)),
-    "phone_numbers": ("phoneNumbers", _labeled_list(_phone_number)),
-    "email_addresses": ("emailAddresses", _labeled_list(_opt_str)),
-    "postal_addresses": ("postalAddresses", _labeled_list(_postal_address)),
-    "url_addresses": ("urlAddresses", _labeled_list(_opt_str)),
-    "dates": ("dates", _labeled_list(_date_components)),
-    "birthday": ("birthday", _plain(_date_components)),
-    "non_gregorian_birthday": ("nonGregorianBirthday", _plain(_date_components)),
+_SPEC: dict[
+    str,
+    tuple[str, Callable[[Any, str, str], Any], Callable[[Any], Any] | None],
+] = {
+    "identifier": ("identifier", _plain(_opt_str), None),
+    "contact_type": ("contactType", _plain(_contact_type), None),
+    "given_name": ("givenName", _plain(_opt_str), _identity),
+    "middle_name": ("middleName", _plain(_opt_str), _identity),
+    "family_name": ("familyName", _plain(_opt_str), _identity),
+    "previous_family_name": ("previousFamilyName", _plain(_opt_str), _identity),
+    "name_prefix": ("namePrefix", _plain(_opt_str), _identity),
+    "name_suffix": ("nameSuffix", _plain(_opt_str), _identity),
+    "nickname": ("nickname", _plain(_opt_str), _identity),
+    "phonetic_given_name": ("phoneticGivenName", _plain(_opt_str), _identity),
+    "phonetic_middle_name": ("phoneticMiddleName", _plain(_opt_str), _identity),
+    "phonetic_family_name": ("phoneticFamilyName", _plain(_opt_str), _identity),
+    "phonetic_organization_name": (
+        "phoneticOrganizationName",
+        _plain(_opt_str),
+        _identity,
+    ),
+    "organization_name": ("organizationName", _plain(_opt_str), _identity),
+    "department_name": ("departmentName", _plain(_opt_str), _identity),
+    "job_title": ("jobTitle", _plain(_opt_str), _identity),
+    "phone_numbers": (
+        "phoneNumbers",
+        _labeled_list(_phone_number),
+        _from_labeled_list(_cn_phone_number),
+    ),
+    "email_addresses": (
+        "emailAddresses",
+        _labeled_list(_opt_str),
+        _from_labeled_list(_identity),
+    ),
+    "postal_addresses": (
+        "postalAddresses",
+        _labeled_list(_postal_address),
+        _from_labeled_list(_cn_postal_address),
+    ),
+    "url_addresses": (
+        "urlAddresses",
+        _labeled_list(_opt_str),
+        _from_labeled_list(_identity),
+    ),
+    "dates": (
+        "dates",
+        _labeled_list(_date_components),
+        _from_labeled_list(_ns_date_components),
+    ),
+    "birthday": ("birthday", _plain(_date_components), _ns_date_components),
+    "non_gregorian_birthday": (
+        "nonGregorianBirthday",
+        _plain(_date_components),
+        _ns_date_components,
+    ),
     "instant_message_addresses": (
         "instantMessageAddresses",
         _labeled_list(_instant_message_address),
+        _from_labeled_list(_cn_instant_message_address),
     ),
-    "social_profiles": ("socialProfiles", _labeled_list(_social_profile)),
-    "contact_relations": ("contactRelations", _labeled_list(_contact_relation)),
-    "creation_date": ("creationDate", _plain(_datetime)),
-    "modification_date": ("modificationDate", _plain(_datetime)),
-    "image_data_available": ("imageDataAvailable", _plain(bool)),
+    "social_profiles": (
+        "socialProfiles",
+        _labeled_list(_social_profile),
+        _from_labeled_list(_cn_social_profile),
+    ),
+    "contact_relations": (
+        "contactRelations",
+        _labeled_list(_contact_relation),
+        _from_labeled_list(_cn_contact_relation),
+    ),
+    "creation_date": ("creationDate", _plain(_datetime), None),
+    "modification_date": ("modificationDate", _plain(_datetime), None),
+    "image_data_available": ("imageDataAvailable", _plain(bool), None),
 }
 
 #: Every Contacts key the wrapper fetches; one source of truth with the model.
-KEYS_TO_FETCH: tuple[str, ...] = tuple(key for _, (key, _) in _SPEC.items())
+KEYS_TO_FETCH: tuple[str, ...] = tuple(key for _, (key, _read, _write) in _SPEC.items())
+
+#: The writable model fields mapped to their (key, write converter)
+#: pairs — exactly the fields carrying a write converter in ``_SPEC``.
+#: The store-assigned and framework-derived fields (identifier,
+#: contact_type, the dates, the image flag) are excluded; ``update()``
+#: diffs over these and nothing else (ADR-0006).
+_WRITABLE_SPEC: dict[str, tuple[str, Callable[[Any], Any]]] = {
+    field: (key, write)
+    for field, (key, _read, write) in _SPEC.items()
+    if write is not None
+}
+
+#: The writable model field names, in ``_SPEC`` order.
+WRITABLE_FIELDS: tuple[str, ...] = tuple(_WRITABLE_SPEC)
 
 
 def contact_from_raw(raw: Any) -> Contact:
     """Convert a raw CNContact into a Contact. Pure: touches no store."""
     identifier = _opt_str(raw.identifier())
     fields: dict[str, Any] = {}
-    for field, (key, convert) in _SPEC.items():
+    for field, (key, convert, _write) in _SPEC.items():
         try:
             fields[field] = convert(getattr(raw, key)(), key, identifier)
         except Exception as exc:  # noqa: BLE001 - deliberate degrade path
@@ -280,3 +443,38 @@ def contact_from_raw(raw: Any) -> Contact:
             )
             fields[field] = None
     return Contact(**fields, raw=raw)
+
+
+def _apply_fields(mutable: Any, contact: Contact, fields: Iterable[str]) -> None:
+    """Set ``fields`` from ``contact`` on a ``CNMutableContact``."""
+    for field in fields:
+        key, write = _WRITABLE_SPEC[field]
+        setter = f"set{key[0].upper()}{key[1:]}_"
+        getattr(mutable, setter)(write(getattr(contact, field)))
+
+
+def mutable_contact_from_contact(contact: Contact) -> Any:
+    """Build a fresh ``CNMutableContact`` carrying every writable field.
+
+    The ``add()`` path's conversion: pure, touches no store. The result
+    is the only object kind a ``CNSaveRequest`` accepts (ADR-0006).
+    """
+    mutable = CNMutableContact.alloc().init()
+    _apply_fields(mutable, contact, WRITABLE_FIELDS)
+    return mutable
+
+
+def set_differing_fields(mutable: Any, fresh: Contact, updated: Contact) -> list[str]:
+    """Set on ``mutable`` the writable fields where ``updated`` differs
+    from ``fresh``, returning them (empty = nothing to save).
+
+    The surgical diff (ADR-0006): equality is the frozen models'
+    structural equality; a differing Labeled Value list is written whole.
+    """
+    changed = [
+        field
+        for field in WRITABLE_FIELDS
+        if getattr(fresh, field) != getattr(updated, field)
+    ]
+    _apply_fields(mutable, updated, changed)
+    return changed

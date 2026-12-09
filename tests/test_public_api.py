@@ -26,6 +26,7 @@ EXPECTED_SURFACE = {
     "PermissionDenied",
     "PhoneNumber",
     "PostalAddress",
+    "SaveError",
     "SocialProfile",
 }
 
@@ -40,6 +41,11 @@ class TestPublicSurface:
     def test_fetch_error_subclasses_runtime_error(self) -> None:
         # 0.1.0 raised bare RuntimeError on fetch failure; handlers keep working.
         assert issubclass(macos_contacts.FetchError, RuntimeError)
+
+    def test_save_error_subclasses_runtime_error(self) -> None:
+        # Writes raise the typed error, but plain RuntimeError handlers
+        # written before 0.3.0 keep working.
+        assert issubclass(macos_contacts.SaveError, RuntimeError)
 
 
 class TestPlatformGuard:

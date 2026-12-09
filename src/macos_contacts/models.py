@@ -143,7 +143,7 @@ class Label(str):
     WIFE = "wife"
 
 
-T = TypeVar("T")
+T = TypeVar("T", covariant=True)
 
 
 @dataclass(frozen=True)

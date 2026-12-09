@@ -7,11 +7,18 @@ recomputations of the conversion logic.
 
 import datetime
 import warnings
-from dataclasses import FrozenInstanceError
+from dataclasses import FrozenInstanceError, replace
 
 import pytest
 
-from macos_contacts._convert import KEYS_TO_FETCH, contact_from_raw
+from macos_contacts._convert import (
+    _SPEC,
+    KEYS_TO_FETCH,
+    WRITABLE_FIELDS,
+    contact_from_raw,
+    mutable_contact_from_contact,
+    set_differing_fields,
+)
 from macos_contacts._pyobjc import (
     CNContactRelation,
     CNInstantMessageAddress,
@@ -391,3 +398,105 @@ class TestDegradeMalformedSourceData:
         with warnings.catch_warnings():
             warnings.simplefilter("error")
             contact_from_raw(raw_contact)
+
+
+class TestMutableContactFromContact:
+    """Model -> CNMutableContact: the write path's conversion (ADR-0006).
+
+    Round-tripped through the proven read converters; expected values are
+    the fixture's literals.
+    """
+
+    def test_round_trips_every_writable_field(self, raw_contact) -> None:
+        contact = contact_from_raw(raw_contact)
+        # formattedAddress is Apple-derived (geocoding) and never written
+        # back, so the fixture-set string cannot survive: clear it first.
+        contact = replace(
+            contact,
+            postal_addresses=[
+                replace(entry, value=replace(entry.value, formatted_address=""))
+                for entry in contact.postal_addresses
+            ],
+        )
+        back = contact_from_raw(mutable_contact_from_contact(contact))
+
+        for field in WRITABLE_FIELDS:
+            original = getattr(contact, field)
+            round_tripped = getattr(back, field)
+            if isinstance(original, list):
+                # Labeled Value identifiers are assigned per construction
+                # (measured), so a round trip carries fresh ones: compare
+                # (label, value) pairs.
+                assert [(lv.label, lv.value) for lv in round_tripped] == [
+                    (lv.label, lv.value) for lv in original
+                ], field
+            else:
+                assert round_tripped == original, field
+
+    def test_standard_labels_re_encode_into_apples_envelope(self, raw_contact) -> None:
+        # The read side normalizes envelope labels to canonical words
+        # (ADR-0004); the write side inverts that map so Contacts.app keeps
+        # showing standard labels instead of custom ones.
+        mutable = mutable_contact_from_contact(contact_from_raw(raw_contact))
+        assert mutable.emailAddresses()[0].label() == "_$!<Work>!$_"
+        assert mutable.urlAddresses()[0].label() == "_$!<HomePage>!$_"
+        assert mutable.dates()[0].label() == "_$!<Anniversary>!$_"
+        assert mutable.contactRelations()[0].label() == "_$!<Spouse>!$_"
+
+    def test_plain_era_and_custom_labels_write_verbatim(self, raw_contact) -> None:
+        # Newer standard labels (CNLabelPhoneNumberiPhone literally is
+        # "iPhone") and user-custom labels have no envelope to restore.
+        mutable = mutable_contact_from_contact(contact_from_raw(raw_contact))
+        assert mutable.phoneNumbers()[0].label() == "iPhone"
+        assert mutable.instantMessageAddresses()[0].label() == "Jabber"
+        assert mutable.emailAddresses()[1].label() is None
+
+    def test_empty_values_write_cleanly(self) -> None:
+        contact = contact_from_raw(CNMutableContact.alloc().init())
+        mutable = mutable_contact_from_contact(contact)
+        assert mutable.givenName() == ""
+        assert len(mutable.phoneNumbers()) == 0
+        assert mutable.birthday() is None
+
+    def test_writable_fields_exclude_the_read_only_ones(self) -> None:
+        # The store-assigned and framework-derived fields never carry a
+        # write converter, so update()'s diff skips them and add() never
+        # sets them (issue #12). The exclusion set is the issue's literal
+        # list — independent of the _SPEC derivation.
+        assert set(WRITABLE_FIELDS) == set(_SPEC) - {
+            "identifier",
+            "contact_type",
+            "creation_date",
+            "modification_date",
+            "image_data_available",
+        }
+
+    def test_input_identifier_never_reaches_the_record(self, raw_contact) -> None:
+        # The store owns identifiers: a fresh mutable already carries the
+        # platform's non-persisted one, and add() verifies the record under
+        # whatever the store ends up assigning (issue #12).
+        contact = replace(
+            contact_from_raw(raw_contact), identifier="caller-made-up:ABPerson"
+        )
+        mutable = mutable_contact_from_contact(contact)
+        assert mutable.identifier() != "caller-made-up:ABPerson"
+
+
+class TestSetDifferingFields:
+    """Surgical-diff application: only differing fields are set (ADR-0006)."""
+
+    def test_sets_only_changed_fields(self, raw_contact) -> None:
+        fresh = contact_from_raw(raw_contact)
+        mutable = fresh.raw.mutableCopy()
+        changed = set_differing_fields(
+            mutable, fresh, replace(fresh, given_name="Max", job_title="Baker")
+        )
+        assert set(changed) == {"given_name", "job_title"}
+        assert mutable.givenName() == "Max"
+        assert mutable.jobTitle() == "Baker"
+        assert mutable.familyName() == "Mustermann"  # untouched
+
+    def test_no_changes_sets_nothing(self, raw_contact) -> None:
+        fresh = contact_from_raw(raw_contact)
+        mutable = fresh.raw.mutableCopy()
+        assert set_differing_fields(mutable, fresh, fresh) == []

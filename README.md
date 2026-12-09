@@ -17,6 +17,7 @@ uv add macos-contacts
 
 ```python
 import macos_contacts as mc
+from dataclasses import replace
 
 store = mc.ContactsStore()
 
@@ -26,6 +27,19 @@ me = store.get(contacts[0].identifier)  # Contact | None
 
 for contact in contacts:
     print(contact.full_name, [e.value for e in contact.email_addresses])
+
+# Writes, value-shaped like the reads (docs/adr/0006)
+created = store.add(
+    mc.Contact(
+        identifier="",  # ignored — the store assigns the real one
+        contact_type=mc.ContactType.person,
+        given_name="Max",
+        family_name="Mustermann",
+        # … every remaining field mirrors the Contacts vocabulary …
+    )
+)
+updated = store.update(replace(created, given_name="Maximilian"))
+store.delete(updated)
 ```
 
 - The macOS permission prompt fires lazily on the first data access, and denial
@@ -52,8 +66,22 @@ for contact in contacts:
 - Every model exposes `.raw`, the underlying pyobjc object, as the escape hatch.
 - Malformed source data degrades to `None` with a `ConversionWarning` naming the
   contact; `.raw` always keeps the untouched original.
-- Image data is not fetched in v0.1 — only the `image_data_available` flag.
-- v0.1 is read-only (`contacts()`, `search()`, `get()`); write support is planned.
+- Image data is not fetched — only the `image_data_available` flag.
+- Writes are value-shaped like the reads (`docs/adr/0006`): `add(contact)`
+  creates in the default container and returns the stored value under the
+  store-assigned identifier; `update(contact)` applies the handed value as
+  a surgical diff — only the writable fields that differ from the store's
+  current value are set, and a value that differs nowhere skips the save
+  entirely; `delete(contact)` resolves the backing record(s) behind the
+  identifier and deletes each, then verifies, because the framework
+  reports success for no-ops.
+- A failed save raises `SaveError` (a `RuntimeError`) carrying the
+  framework error's `.code` and `.error`; denial raises the same
+  `PermissionDenied` as reads. macOS blocks third-party changes to
+  note-bearing contacts (`NSCocoaErrorDomain` 134092) — nothing lands, and
+  the error message says to edit the note in Contacts.app instead. Partial
+  dates are not pre-validated: the store's own rejection, naming the
+  offending key paths, surfaces as-is.
 - `search()` prefix-matches name words, case-insensitively but diacritic-sensitively
   (`"muster"` finds "Mustermann", `"mueller"` misses "Müller"), word-order-insensitively,
   and matches organization names; email addresses don't match. An empty query
@@ -98,7 +126,7 @@ hook environments. For ad-hoc invocations use `uvx ruff …` / `uvx ty …`.
 
 ## Tests
 
-Unit tests build in-memory `CNMutableContact` fixtures — no address book
+Unit tests build in-memory ObjC fixtures and fake stores — no address book
 access, no permission prompt, safe in CI.
 
 The opt-in integration suite runs against the real address book (and triggers
