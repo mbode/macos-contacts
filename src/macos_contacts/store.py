@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import enum
 import threading
+from collections.abc import Callable
 from typing import Any
 
 from macos_contacts._convert import (
@@ -54,6 +55,11 @@ class AuthorizationStatus(enum.Enum):
 _GRANTED = (AuthorizationStatus.authorized, AuthorizationStatus.limited)
 
 
+def _is_error(error: Any, domain: Any, code: Any) -> bool:
+    """Whether an ``NSError`` reports this domain and code."""
+    return str(error.domain()) == str(domain) and int(error.code()) == int(code)
+
+
 def _is_record_not_found(error: Any) -> bool:
     """Whether a fetch error reports a missing record, not a failure.
 
@@ -63,9 +69,7 @@ def _is_record_not_found(error: Any) -> bool:
     real store (issue #12). ``get()`` must treat it as missing or its
     ``Contact | None`` contract is a lie.
     """
-    return str(error.domain()) == str(CNErrorDomain) and int(error.code()) == int(
-        CNErrorCodeRecordDoesNotExist
-    )
+    return _is_error(error, CNErrorDomain, CNErrorCodeRecordDoesNotExist)
 
 
 #: Every save runs as a transaction on the library's name (ADR-0006).
@@ -79,22 +83,23 @@ _NS_ERROR_NOTE_BLOCKED = 134092
 
 def _save_failure(error: Any) -> Exception:
     """Map a failed save to the typed errors (issue #12, ADR-0006)."""
-    domain, code = str(error.domain()), int(error.code())
-    if domain == str(CNErrorDomain) and code == int(CNErrorCodeAuthorizationDenied):
+    if _is_error(error, CNErrorDomain, CNErrorCodeAuthorizationDenied):
         return PermissionDenied(
             "Contacts access was denied; grant it in System Settings under "
             "Privacy & Security > Contacts."
         )
-    if domain == str(NSCocoaErrorDomain) and code == _NS_ERROR_NOTE_BLOCKED:
+    if _is_error(error, NSCocoaErrorDomain, _NS_ERROR_NOTE_BLOCKED):
         return SaveError(
             "macOS blocked the save: the contact carries a note, and only "
             "apps holding Apple's contacts-notes entitlement (such as "
             "Contacts.app) may change note-bearing contacts — remove or "
             "edit the note in Contacts.app, or make the change there.",
-            code=code,
+            code=int(error.code()),
             error=error,
         )
-    return SaveError(f"Contacts save failed: {error}", code=code, error=error)
+    return SaveError(
+        f"Contacts save failed: {error}", code=int(error.code()), error=error
+    )
 
 
 #: The delete path resolves backing records, which needs the linked
@@ -250,6 +255,10 @@ class ContactsStore:
         request = self._new_save_request()
         request.addContact_toContainerWithIdentifier_(mutable, None)
         self._execute_save(request)
+        # Measured (issue #12's integration round-trip): the save assigns
+        # the persisted identifier onto the mutable — how add() knows what
+        # to fetch. The fake-backed tests cannot falsify this; the
+        # env-gated suite is the guard.
         created = self.get(str(mutable.identifier()))
         if created is None:
             raise SaveError(
@@ -259,9 +268,9 @@ class ContactsStore:
         return created
 
     def update(self, contact: Contact) -> Contact:
-        """Write ``contact`` as the new value of the record it addresses.
+        """Write ``contact`` as the new value of the Contact it addresses.
 
-        The record addressed is ``contact.identifier``. Its current value
+        The Contact addressed is ``contact.identifier``. Its current value
         is fetched fresh and the handed value applied as a surgical diff
         (ADR-0006): only the writable fields that differ are set, on a
         ``mutableCopy`` of the fetched raw — the one object kind a save
@@ -274,7 +283,7 @@ class ContactsStore:
         The return is the authoritative post-save value, fetched fresh.
 
         Raises:
-            SaveError: The record no longer exists, the store rejected
+            SaveError: The Contact no longer exists, the store rejected
                 the save, or nothing is visible after a reported success.
             PermissionDenied: Contacts access was denied for this save.
             FetchError: A fetch in the flow failed.
@@ -301,7 +310,7 @@ class ContactsStore:
     def delete(self, contact: Contact) -> None:
         """Delete the record(s) behind the contact from the Address Book.
 
-        The record addressed is ``contact.identifier``. Unification does
+        The Contact addressed is ``contact.identifier``. Unification does
         not span deletes (ADR-0006), so the backing records are resolved
         — the linked members for a linked contact, the fetched raw itself
         otherwise — and each is deleted individually, because handing the
@@ -311,7 +320,7 @@ class ContactsStore:
         raises.
 
         Raises:
-            SaveError: The record no longer exists, the store rejected
+            SaveError: The Contact no longer exists, the store rejected
                 the delete, or a backing record survived a reported
                 success.
             PermissionDenied: Contacts access was denied for this delete.
@@ -337,6 +346,14 @@ class ContactsStore:
                 f"still present: {survivors}"
             )
 
+    def _enumerate(self, request: Any, collect: Callable[[Any, Any], None]) -> None:
+        """Run a fetch request to completion, raising on a reported failure."""
+        ok, error = self._store.enumerateContactsWithFetchRequest_error_usingBlock_(
+            request, None, collect
+        )
+        if not ok:
+            raise FetchError(f"Contacts fetch failed: {error}")
+
     def _fetch(self, predicate: Any) -> list[Contact]:
         request = CNContactFetchRequest.alloc().initWithKeysToFetch_(
             list(KEYS_TO_FETCH)
@@ -348,11 +365,7 @@ class ContactsStore:
         def collect(raw: Any, _stop: Any) -> None:
             collected.append(contact_from_raw(raw))
 
-        ok, error = self._store.enumerateContactsWithFetchRequest_error_usingBlock_(
-            request, None, collect
-        )
-        if not ok:
-            raise FetchError(f"Contacts fetch failed: {error}")
+        self._enumerate(request, collect)
         return collected
 
     def _fetch_raw(self, identifier: str, keys: tuple[str, ...]) -> Any:
@@ -390,11 +403,7 @@ class ContactsStore:
         def collect(raw: Any, _stop: Any) -> None:
             survivors.append(str(raw.identifier()))
 
-        ok, error = self._store.enumerateContactsWithFetchRequest_error_usingBlock_(
-            request, None, collect
-        )
-        if not ok:
-            raise FetchError(f"Contacts fetch failed: {error}")
+        self._enumerate(request, collect)
         return survivors
 
     def _new_save_request(self) -> Any:

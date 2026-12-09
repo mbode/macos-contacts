@@ -42,3 +42,34 @@ NSDate: Any = _get(_foundation, "NSDate")
 NSDateComponents: Any = _get(_foundation, "NSDateComponents")
 NSCocoaErrorDomain: Any = _get(_foundation, "NSCocoaErrorDomain")
 NSRunLoop: Any = _get(_foundation, "NSRunLoop")
+
+#: Apple's label envelope: ``_$!<Work>!$_`` wraps the standard word.
+_ENVELOPE_PREFIX = "_$!<"
+_ENVELOPE_SUFFIX = ">!$_"
+
+
+def _envelope_labels(module: object) -> dict[str, str]:
+    """Every envelope-form ``CNLabel*`` constant, keyed by wrapped word.
+
+    pyobjc's Contacts metadata is thin, but the label constants export
+    completely (measured on macOS 27: 228 envelopes, the relation
+    exotics included), so scanning them — instead of hand-listing — is
+    what lets the write path re-encode every standard label (issue #12).
+    """
+    labels: dict[str, str] = {}
+    for name in dir(module):
+        if not name.startswith("CNLabel"):
+            continue
+        value = getattr(module, name)
+        if (
+            isinstance(value, str)
+            and value.startswith(_ENVELOPE_PREFIX)
+            and value.endswith(_ENVELOPE_SUFFIX)
+        ):
+            word = value[len(_ENVELOPE_PREFIX) : -len(_ENVELOPE_SUFFIX)]
+            labels[word] = value
+    return labels
+
+
+#: Standard label words -> their envelope form (see :func:`_envelope_labels`).
+ENVELOPE_LABELS: dict[str, str] = _envelope_labels(_contacts)

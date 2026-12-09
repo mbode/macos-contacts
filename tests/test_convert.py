@@ -443,6 +443,22 @@ class TestMutableContactFromContact:
         assert mutable.dates()[0].label() == "_$!<Anniversary>!$_"
         assert mutable.contactRelations()[0].label() == "_$!<Spouse>!$_"
 
+    def test_exotic_standard_labels_re_encode_too(self, raw_contact) -> None:
+        # The framework wraps ~200 exotic standard labels (the relation
+        # vocabulary) in the same envelope; the read fallback decodes
+        # them to their inner word, so the write side must restore the
+        # envelope from the exported CNLabel* constants — a plain word
+        # would degrade the standard label to a custom one in
+        # Contacts.app (issue #12).
+        contact = replace(
+            contact_from_raw(raw_contact),
+            contact_relations=[
+                LabeledValue(Label("Nephew"), ContactRelation("Neff Mustermann"))
+            ],
+        )
+        mutable = mutable_contact_from_contact(contact)
+        assert mutable.contactRelations()[0].label() == "_$!<Nephew>!$_"
+
     def test_plain_era_and_custom_labels_write_verbatim(self, raw_contact) -> None:
         # Newer standard labels (CNLabelPhoneNumberiPhone literally is
         # "iPhone") and user-custom labels have no envelope to restore.

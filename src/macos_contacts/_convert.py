@@ -20,9 +20,10 @@ import datetime
 import re
 import warnings
 from collections.abc import Callable, Iterable
-from typing import Any
+from typing import Any, NamedTuple
 
 from macos_contacts._pyobjc import (
+    ENVELOPE_LABELS,
     CNContactRelation,
     CNContactTypeOrganization,
     CNContactTypePerson,
@@ -107,12 +108,17 @@ _LABELS: dict[str, str] = {
     "_$!<Wife>!$_": Label.WIFE,
 }
 
-#: The inverse of ``_LABELS``: canonical word -> envelope form. The write
-#: path uses it to restore Apple's standard labels (ADR-0004's write-side
-#: counterpart); the envelope *is* the runtime value of the CNLabel*
-#: constants, so no constant lookup is needed.
+#: The inverse of the read-side label maps: canonical word -> envelope
+#: form. ``ENVELOPE_LABELS`` (scanned from the exported ``CNLabel*``
+#: constants) covers every standard word the framework wraps — the
+#: relation exotics included — in the envelope's own spelling; inverting
+#: ``_LABELS`` adds the wrapper's canonical re-spellings (``work``,
+#: ``home_fax``) that the read side normalizes those to. Together they
+#: let the write path restore Apple's standard labels (ADR-0004's
+#: write-side counterpart, issue #12).
 _LABELS_REVERSE: dict[str, str] = {
-    canonical: envelope for envelope, canonical in _LABELS.items()
+    **ENVELOPE_LABELS,
+    **{str(canonical): envelope for envelope, canonical in _LABELS.items()},
 }
 
 
@@ -141,10 +147,12 @@ def _label(value: Any) -> Label | None:
 def _encoded_label(label: Label | None) -> str | None:
     """Model label -> storage form: the inverse of :func:`_label`.
 
-    Known canonical words go back into Apple's envelope so Contacts.app
-    keeps showing standard labels; everything else writes verbatim —
-    plain-era standard constants (``"iPhone"``, ``"iCloud"``) and custom
-    labels have no envelope to restore (ADR-0004).
+    Standard words — the canonical spellings and every word the
+    framework wraps, taken from the exported ``CNLabel*`` constants —
+    go back into Apple's envelope so Contacts.app keeps showing
+    standard labels; everything else writes verbatim — plain-era
+    standard constants (``"iPhone"``, ``"iCloud"``) and custom labels
+    have no envelope to restore (ADR-0004).
     """
     if label is None:
         return None
@@ -337,83 +345,94 @@ def _labeled_list(
     return convert
 
 
-_SPEC: dict[
-    str,
-    tuple[str, Callable[[Any, str, str], Any], Callable[[Any], Any] | None],
-] = {
-    "identifier": ("identifier", _plain(_opt_str), None),
-    "contact_type": ("contactType", _plain(_contact_type), None),
-    "given_name": ("givenName", _plain(_opt_str), _identity),
-    "middle_name": ("middleName", _plain(_opt_str), _identity),
-    "family_name": ("familyName", _plain(_opt_str), _identity),
-    "previous_family_name": ("previousFamilyName", _plain(_opt_str), _identity),
-    "name_prefix": ("namePrefix", _plain(_opt_str), _identity),
-    "name_suffix": ("nameSuffix", _plain(_opt_str), _identity),
-    "nickname": ("nickname", _plain(_opt_str), _identity),
-    "phonetic_given_name": ("phoneticGivenName", _plain(_opt_str), _identity),
-    "phonetic_middle_name": ("phoneticMiddleName", _plain(_opt_str), _identity),
-    "phonetic_family_name": ("phoneticFamilyName", _plain(_opt_str), _identity),
-    "phonetic_organization_name": (
-        "phoneticOrganizationName",
-        _plain(_opt_str),
-        _identity,
+class _FieldSpec(NamedTuple):
+    """One row of the one-source field table: the Contacts fetch key, the
+    raw->model read converter, and the model->raw write converter
+    (``None`` for read-only fields)."""
+
+    key: str
+    read: Callable[[Any, str, str], Any]
+    write: Callable[[Any], Any] | None
+
+
+_SPEC: dict[str, _FieldSpec] = {
+    "identifier": _FieldSpec("identifier", _plain(_opt_str), None),
+    "contact_type": _FieldSpec("contactType", _plain(_contact_type), None),
+    "given_name": _FieldSpec("givenName", _plain(_opt_str), _identity),
+    "middle_name": _FieldSpec("middleName", _plain(_opt_str), _identity),
+    "family_name": _FieldSpec("familyName", _plain(_opt_str), _identity),
+    "previous_family_name": _FieldSpec(
+        "previousFamilyName", _plain(_opt_str), _identity
     ),
-    "organization_name": ("organizationName", _plain(_opt_str), _identity),
-    "department_name": ("departmentName", _plain(_opt_str), _identity),
-    "job_title": ("jobTitle", _plain(_opt_str), _identity),
-    "phone_numbers": (
+    "name_prefix": _FieldSpec("namePrefix", _plain(_opt_str), _identity),
+    "name_suffix": _FieldSpec("nameSuffix", _plain(_opt_str), _identity),
+    "nickname": _FieldSpec("nickname", _plain(_opt_str), _identity),
+    "phonetic_given_name": _FieldSpec("phoneticGivenName", _plain(_opt_str), _identity),
+    "phonetic_middle_name": _FieldSpec(
+        "phoneticMiddleName", _plain(_opt_str), _identity
+    ),
+    "phonetic_family_name": _FieldSpec(
+        "phoneticFamilyName", _plain(_opt_str), _identity
+    ),
+    "phonetic_organization_name": _FieldSpec(
+        "phoneticOrganizationName", _plain(_opt_str), _identity
+    ),
+    "organization_name": _FieldSpec("organizationName", _plain(_opt_str), _identity),
+    "department_name": _FieldSpec("departmentName", _plain(_opt_str), _identity),
+    "job_title": _FieldSpec("jobTitle", _plain(_opt_str), _identity),
+    "phone_numbers": _FieldSpec(
         "phoneNumbers",
         _labeled_list(_phone_number),
         _from_labeled_list(_cn_phone_number),
     ),
-    "email_addresses": (
+    "email_addresses": _FieldSpec(
         "emailAddresses",
         _labeled_list(_opt_str),
         _from_labeled_list(_identity),
     ),
-    "postal_addresses": (
+    "postal_addresses": _FieldSpec(
         "postalAddresses",
         _labeled_list(_postal_address),
         _from_labeled_list(_cn_postal_address),
     ),
-    "url_addresses": (
+    "url_addresses": _FieldSpec(
         "urlAddresses",
         _labeled_list(_opt_str),
         _from_labeled_list(_identity),
     ),
-    "dates": (
+    "dates": _FieldSpec(
         "dates",
         _labeled_list(_date_components),
         _from_labeled_list(_ns_date_components),
     ),
-    "birthday": ("birthday", _plain(_date_components), _ns_date_components),
-    "non_gregorian_birthday": (
+    "birthday": _FieldSpec("birthday", _plain(_date_components), _ns_date_components),
+    "non_gregorian_birthday": _FieldSpec(
         "nonGregorianBirthday",
         _plain(_date_components),
         _ns_date_components,
     ),
-    "instant_message_addresses": (
+    "instant_message_addresses": _FieldSpec(
         "instantMessageAddresses",
         _labeled_list(_instant_message_address),
         _from_labeled_list(_cn_instant_message_address),
     ),
-    "social_profiles": (
+    "social_profiles": _FieldSpec(
         "socialProfiles",
         _labeled_list(_social_profile),
         _from_labeled_list(_cn_social_profile),
     ),
-    "contact_relations": (
+    "contact_relations": _FieldSpec(
         "contactRelations",
         _labeled_list(_contact_relation),
         _from_labeled_list(_cn_contact_relation),
     ),
-    "creation_date": ("creationDate", _plain(_datetime), None),
-    "modification_date": ("modificationDate", _plain(_datetime), None),
-    "image_data_available": ("imageDataAvailable", _plain(bool), None),
+    "creation_date": _FieldSpec("creationDate", _plain(_datetime), None),
+    "modification_date": _FieldSpec("modificationDate", _plain(_datetime), None),
+    "image_data_available": _FieldSpec("imageDataAvailable", _plain(bool), None),
 }
 
 #: Every Contacts key the wrapper fetches; one source of truth with the model.
-KEYS_TO_FETCH: tuple[str, ...] = tuple(key for _, (key, _read, _write) in _SPEC.items())
+KEYS_TO_FETCH: tuple[str, ...] = tuple(spec.key for spec in _SPEC.values())
 
 #: The writable model fields mapped to their (key, write converter)
 #: pairs — exactly the fields carrying a write converter in ``_SPEC``.
@@ -421,9 +440,9 @@ KEYS_TO_FETCH: tuple[str, ...] = tuple(key for _, (key, _read, _write) in _SPEC.
 #: contact_type, the dates, the image flag) are excluded; ``update()``
 #: diffs over these and nothing else (ADR-0006).
 _WRITABLE_SPEC: dict[str, tuple[str, Callable[[Any], Any]]] = {
-    field: (key, write)
-    for field, (key, _read, write) in _SPEC.items()
-    if write is not None
+    field: (spec.key, spec.write)
+    for field, spec in _SPEC.items()
+    if spec.write is not None
 }
 
 #: The writable model field names, in ``_SPEC`` order.
@@ -434,12 +453,12 @@ def contact_from_raw(raw: Any) -> Contact:
     """Convert a raw CNContact into a Contact. Pure: touches no store."""
     identifier = _opt_str(raw.identifier())
     fields: dict[str, Any] = {}
-    for field, (key, convert, _write) in _SPEC.items():
+    for field, spec in _SPEC.items():
         try:
-            fields[field] = convert(getattr(raw, key)(), key, identifier)
+            fields[field] = spec.read(getattr(raw, spec.key)(), spec.key, identifier)
         except Exception as exc:  # noqa: BLE001 - deliberate degrade path
             warnings.warn(
-                _degrade(key, identifier, exc), ConversionWarning, stacklevel=2
+                _degrade(spec.key, identifier, exc), ConversionWarning, stacklevel=2
             )
             fields[field] = None
     return Contact(**fields, raw=raw)

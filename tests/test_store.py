@@ -8,7 +8,6 @@ real fetches, no real saves, no TCC (issue #3).
 """
 
 import dataclasses
-from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
 
@@ -201,14 +200,12 @@ class _FakeStore:
         get: tuple[Any, Any] = (None, None),
         gets: list[tuple[Any, Any]] | None = None,
         save: tuple[bool, Any] = (True, None),
-        save_handler: Callable[[_RecordingSaveRequest], None] | None = None,
         enumerate_raws: list[_FakeRaw] | None = None,
     ) -> None:
         self._fetch_outcome = fetch
         self._get_outcome = get
         self._get_outcomes = gets
         self._save_outcome = save
-        self._save_handler = save_handler
         self._enumerate_raws = enumerate_raws
         self.save_calls: list[Any] = []
         self.get_calls: list[tuple[str, Any]] = []
@@ -232,8 +229,6 @@ class _FakeStore:
 
     def executeSaveRequest_error_(self, request: Any, error: Any) -> tuple[bool, Any]:
         self.save_calls.append(request)
-        if self._save_handler is not None:
-            self._save_handler(request)
         return self._save_outcome
 
 
@@ -244,7 +239,6 @@ def _fake_backed_store(
     get: tuple[Any, Any] = (None, None),
     gets: list[tuple[Any, Any]] | None = None,
     save: tuple[bool, Any] = (True, None),
-    save_handler: Callable[[_RecordingSaveRequest], None] | None = None,
     enumerate_raws: list[_FakeRaw] | None = None,
 ) -> ContactsStore:
     """A ContactsStore whose ObjC store is a fake, authorized by fiat.
@@ -263,7 +257,6 @@ def _fake_backed_store(
         get=get,
         gets=gets,
         save=save,
-        save_handler=save_handler,
         enumerate_raws=enumerate_raws,
     )
     return store
