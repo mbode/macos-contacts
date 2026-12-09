@@ -9,7 +9,7 @@ import calendar
 import datetime
 import enum
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Generic, TypeVar
 
 _MAX_DAY_BY_MONTH = {4: 30, 6: 30, 9: 30, 11: 30}
 
@@ -137,8 +137,11 @@ class Label(str):
     WIFE = "wife"
 
 
+T = TypeVar("T")
+
+
 @dataclass(frozen=True)
-class LabeledValue[T]:
+class LabeledValue(Generic[T]):
     """A labeled value, the shape of every multi-valued Contact property.
 
     Mirrors ``CNLabeledValue``: a :class:`Label` (``None`` when unlabeled),
