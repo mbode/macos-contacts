@@ -12,6 +12,10 @@ Default five-label triage vocabulary: `needs-triage`, `needs-info`, `ready-for-a
 
 Single-context: one `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
 
+### Releases
+
+To cut a release, follow `docs/release.md`.
+
 ## Personal data
 
 Nothing in the repo names a real person or carries their data. Fixtures,
