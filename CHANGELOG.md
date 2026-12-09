@@ -13,6 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   matrix over 3.11–3.14. `LabeledValue` was re-spelled from PEP 695 to the
   pre-3.12 `Generic[T]` form with no public-API change.
 
+### Fixed
+- `Contact.__eq__` no longer compares `.raw`, the ObjC escape hatch, so two
+  fetches of the same contact compare equal. This restores the intended
+  value semantics of the frozen model; `.raw` still carries the untouched
+  original.
+
 ## [0.1.0] - 2026-12-09
 
 ### Added

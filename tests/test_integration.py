@@ -66,4 +66,7 @@ def test_get_roundtrip_and_not_found(store: ContactsStore) -> None:
     fetched = store.get(target.identifier)
     assert fetched is not None
     assert fetched.identifier == target.identifier
+    # Full value equality: two fetches of the same contact must compare
+    # equal even though each carries a distinct ObjC object as .raw (issue #2).
+    assert fetched == target
     assert store.get("macos-contacts-nonexistent-identifier") is None
