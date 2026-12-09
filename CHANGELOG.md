@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-09
+
 ### Added
 - `FetchError` (a `RuntimeError` subclass) raised when the Contacts framework
   fails a fetch — previously a bare `RuntimeError`, so existing handlers keep
@@ -54,5 +56,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ConversionWarning` when malformed source data degrades a field to `None`;
   `.raw` on every model keeps the untouched original.
 
-[Unreleased]: https://github.com/mbode/macos-contacts/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/mbode/macos-contacts/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/mbode/macos-contacts/releases/tag/v0.2.0
 [0.1.0]: https://github.com/mbode/macos-contacts/releases/tag/v0.1.0
