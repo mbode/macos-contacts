@@ -83,7 +83,7 @@ uv run pytest                # run the tests
 ```
 
 CI runs the same hooks plus the test suite on `macos-latest` runners over
-every supported Python (3.11–3.14; see `.github/workflows/ci.yml`).
+Python 3.11–3.14 (see `.github/workflows/ci.yml`).
 
 ruff and ty are intentionally not dev dependencies — they run in prek-managed
 hook environments. For ad-hoc invocations use `uvx ruff …` / `uvx ty …`.
