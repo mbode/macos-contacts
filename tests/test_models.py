@@ -5,7 +5,7 @@ from dataclasses import FrozenInstanceError
 
 import pytest
 
-from macos_contacts import DateComponents, Label
+from macos_contacts import DateComponents, Label, LabeledValue, PhoneNumber
 
 
 class TestLabel:
@@ -22,6 +22,30 @@ class TestLabel:
         assert Label.ANNIVERSARY == "anniversary"
         assert Label.IPHONE == "iPhone"
         assert Label.FATHER == "father"
+
+
+class TestLabeledValue:
+    def test_subscripted_alias_constructs_like_the_bare_class(self) -> None:
+        """Subscripting is part of the public generic contract, so the
+        pre-3.12 spelling must keep it (issue #1's only source change)."""
+        aliased = LabeledValue[PhoneNumber]
+        value = aliased(
+            label=Label("iPhone"), value=PhoneNumber(string_value="+49 170 1234567")
+        )
+        assert isinstance(value, LabeledValue)
+        assert value.label == "iPhone"
+        assert value.value == PhoneNumber(string_value="+49 170 1234567")
+        assert value.identifier is None
+
+    def test_fields_are_label_value_identifier(self) -> None:
+        value = LabeledValue(
+            label=Label("work"), value="max@mustermann.example", identifier="work-1"
+        )
+        assert (value.label, value.value, value.identifier) == (
+            Label.WORK,
+            "max@mustermann.example",
+            "work-1",
+        )
 
 
 class TestDateComponentsValidation:
