@@ -1,0 +1,26 @@
+# macos-contacts
+
+A higher-level, Pythonic wrapper around the macOS Contacts framework,
+letting scripts and applications consume the user's address book as plain Python objects.
+
+## Language
+
+**Address Book**:
+The user's complete collection of **Contacts** across all **Accounts**.
+_Avoid_: contacts list, contacts database
+
+**Contact**:
+A person or organization in the **Address Book**, as presented by the Contacts framework's unified view — one **Contact** may combine records from several **Accounts**.
+_Avoid_: person, vCard, card, record
+
+**Account**:
+A synchronized contacts source (e.g. iCloud, Exchange) contributing records to the **Address Book**.
+_Avoid_: provider, service
+
+**Labeled Value**:
+A value paired with a **Label**, such as a work email or a home phone number. The shape of every multi-valued **Contact** property.
+_Avoid_: tagged value, labeled entry
+
+**Label**:
+The name marking a **Labeled Value**'s purpose, such as work, home, or mobile. An open vocabulary: Contacts offers standard labels and users can invent their own.
+_Avoid_: tag, category

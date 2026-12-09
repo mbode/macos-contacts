@@ -1,0 +1,48 @@
+"""Package surface tests (S1 seam): the export list *is* the API contract.
+
+EXPECTED_SURFACE is the designed public API from the design session — an
+independent literal, so drift between design and code fails loudly here.
+"""
+
+import importlib
+import sys
+
+import pytest
+
+import macos_contacts
+
+EXPECTED_SURFACE = {
+    "AuthorizationStatus",
+    "Contact",
+    "ContactRelation",
+    "ContactType",
+    "ContactsStore",
+    "ConversionWarning",
+    "DateComponents",
+    "InstantMessageAddress",
+    "Label",
+    "LabeledValue",
+    "PermissionDenied",
+    "PhoneNumber",
+    "PostalAddress",
+    "SocialProfile",
+}
+
+
+class TestPublicSurface:
+    def test_all_matches_designed_surface(self) -> None:
+        assert set(macos_contacts.__all__) == EXPECTED_SURFACE
+
+    def test_permission_denied_is_stdlib_permission_error(self) -> None:
+        assert issubclass(macos_contacts.PermissionDenied, PermissionError)
+
+
+class TestPlatformGuard:
+    def test_friendly_import_error_off_darwin(self, monkeypatch) -> None:
+        monkeypatch.setattr(sys, "platform", "linux")
+        try:
+            with pytest.raises(ImportError, match="requires macOS"):
+                importlib.reload(macos_contacts)
+        finally:
+            monkeypatch.undo()
+            importlib.reload(macos_contacts)

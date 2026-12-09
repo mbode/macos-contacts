@@ -1,6 +1,54 @@
 # macos-contacts
 
-Python bindings for the macOS Contacts framework.
+A higher-level, Pythonic wrapper around the macOS Contacts framework, built on
+[pyobjc-framework-Contacts].
+
+## Usage
+
+```python
+import macos_contacts as mc
+
+store = mc.ContactsStore()
+
+contacts = store.contacts()  # list[Contact] — all structured fields
+hits = store.search("max")  # name-matching search
+me = store.get(contacts[0].identifier)  # Contact | None
+
+for contact in contacts:
+    print(contact.full_name, [e.value for e in contact.email_addresses])
+```
+
+- The macOS permission prompt fires lazily on the first data access, and denial
+  raises `PermissionDenied` (a `PermissionError`). For explicit control use
+  `store.authorize()` and the non-prompting `store.authorization_status`.
+- Names mirror Apple's Contacts vocabulary in snake_case: `given_name`,
+  `family_name`, `email_addresses`, … Multi-valued properties are
+  `LabeledValue` objects that keep their labels — normalized into the
+  wrapper's owned `Label` vocabulary (`mc.Label.WORK == "work"`; Apple
+  stores the standards in an opaque `_$!<Work>!$_` envelope), custom labels
+  verbatim (`docs/adr/0004`).
+- Contact `note` is deliberately absent: since macOS 15 (Sequoia), Apple
+  withholds contact notes from third-party apps, so the field could never
+  carry a value (`docs/adr/0003`).
+- Birthdays and anniversaries are `DateComponents` — validated on construction
+  like `datetime.date`, but supporting year-less dates ("Feb 29");
+  `birthday.as_date()` gives a `datetime.date | None` for the common case.
+- Every model exposes `.raw`, the underlying pyobjc object, as the escape hatch.
+- Malformed source data degrades to `None` with a `ConversionWarning` naming the
+  contact; `.raw` always keeps the untouched original.
+- Image data is not fetched in v0.1 — only the `image_data_available` flag.
+- v0.1 is read-only (`contacts()`, `search()`, `get()`); write support is planned.
+- `search()` prefix-matches name words, case-insensitively but diacritic-sensitively
+  (`"muster"` finds "Mustermann", `"mueller"` misses "Müller"), word-order-insensitively,
+  and matches organization names; email addresses don't match. An empty query
+  raises `ValueError`.
+- `contacts()` returns the store's enumeration order — stable across calls,
+  but not sorted.
+- `PostalAddress.formatted_address` is mostly empty: Apple fills it only for
+  addresses it geocoded itself (Contacts-UI-created); use the structured fields.
+
+Design decisions are recorded in `docs/adr/`; the domain language lives in
+`GLOSSARY.md`.
 
 ## Development
 
@@ -25,3 +73,17 @@ CI runs the same hooks plus the test suite on a `macos-latest` runner (see
 
 ruff and ty are intentionally not dev dependencies — they run in prek-managed
 hook environments. For ad-hoc invocations use `uvx ruff …` / `uvx ty …`.
+
+## Tests
+
+Unit tests build in-memory `CNMutableContact` fixtures — no address book
+access, no permission prompt, safe in CI.
+
+The opt-in integration suite runs against the real address book (and triggers
+the permission prompt on first use). It never runs in CI:
+
+```bash
+MACOS_CONTACTS_INTEGRATION=1 uv run pytest
+```
+
+[pyobjc-framework-Contacts]: https://pypi.org/project/pyobjc-framework-Contacts/

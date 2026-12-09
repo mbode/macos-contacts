@@ -1,0 +1,114 @@
+"""Tests for the pure-Python value models (S2 seam)."""
+
+import datetime
+from dataclasses import FrozenInstanceError
+
+import pytest
+
+from macos_contacts import DateComponents, Label
+
+
+class TestLabel:
+    def test_is_a_str_subclass_for_an_open_vocabulary(self) -> None:
+        label = Label("Mobil")
+        assert isinstance(label, Label)
+        assert isinstance(label, str)
+        assert label == "Mobil"
+
+    def test_constants_are_the_canonical_words(self) -> None:
+        assert Label.WORK == "work"
+        assert Label.MOBILE == "mobile"
+        assert Label.HOME_FAX == "home_fax"
+        assert Label.ANNIVERSARY == "anniversary"
+        assert Label.IPHONE == "iPhone"
+        assert Label.FATHER == "father"
+
+
+class TestDateComponentsValidation:
+    def test_accepts_fully_specified_date(self) -> None:
+        dc = DateComponents(year=1980, month=2, day=29)
+        assert (dc.year, dc.month, dc.day) == (1980, 2, 29)
+
+    def test_accepts_yearless_leap_day(self) -> None:
+        dc = DateComponents(year=None, month=2, day=29)
+        assert dc.day == 29
+
+    def test_accepts_year_only(self) -> None:
+        dc = DateComponents(year=1980, month=None, day=None)
+        assert dc.year == 1980
+
+    def test_accepts_month_day_only(self) -> None:
+        dc = DateComponents(year=None, month=7, day=4)
+        assert (dc.month, dc.day) == (7, 4)
+
+    def test_accepts_negative_year(self) -> None:
+        # Apple's date components allow out-of-datetime.range years (BC dates).
+        dc = DateComponents(year=-44, month=3, day=15)
+        assert dc.year == -44
+
+    def test_rejects_all_none(self) -> None:
+        with pytest.raises(ValueError, match="at least one"):
+            DateComponents(year=None, month=None, day=None)
+
+    def test_rejects_month_out_of_range(self) -> None:
+        for bad_month in (0, 13):
+            with pytest.raises(ValueError, match="month"):
+                DateComponents(year=1980, month=bad_month, day=1)
+
+    def test_rejects_day_out_of_range(self) -> None:
+        for bad_day in (0, 32):
+            with pytest.raises(ValueError, match="day"):
+                DateComponents(year=None, month=None, day=bad_day)
+
+    def test_rejects_impossible_day_for_month_and_year(self) -> None:
+        with pytest.raises(ValueError, match="day"):
+            DateComponents(year=2026, month=2, day=30)
+
+    def test_allows_leap_day_in_leap_year(self) -> None:
+        dc = DateComponents(year=2024, month=2, day=29)
+        assert dc.day == 29
+
+    def test_rejects_thirty_first_of_thirty_day_month(self) -> None:
+        with pytest.raises(ValueError, match="day"):
+            DateComponents(year=1980, month=4, day=31)
+
+    def test_rejects_thirtieth_of_february_when_yearless(self) -> None:
+        # Yearless February allows 29 (a leap year is possible) but not 30.
+        with pytest.raises(ValueError, match="day"):
+            DateComponents(year=None, month=2, day=30)
+
+    def test_is_frozen(self) -> None:
+        dc = DateComponents(year=1980, month=2, day=29)
+        with pytest.raises(FrozenInstanceError):
+            dc.year = 1981  # ty: ignore[invalid-assignment]
+
+
+class TestDateComponentsAsDate:
+    def test_fully_specified_maps_to_datetime_date(self) -> None:
+        assert DateComponents(year=1980, month=2, day=29).as_date() == datetime.date(
+            1980, 2, 29
+        )
+
+    def test_partial_maps_to_none(self) -> None:
+        assert DateComponents(year=None, month=2, day=29).as_date() is None
+        assert DateComponents(year=1980, month=None, day=None).as_date() is None
+
+    def test_out_of_datetime_range_maps_to_none(self) -> None:
+        assert DateComponents(year=99999, month=1, day=1).as_date() is None
+        assert DateComponents(year=-44, month=3, day=15).as_date() is None
+
+
+class TestDateComponentsStr:
+    """Partial dates format like vCard BDAY values (the source format)."""
+
+    def test_full_date(self) -> None:
+        assert str(DateComponents(year=1980, month=2, day=29)) == "1980-02-29"
+
+    def test_month_day_only(self) -> None:
+        assert str(DateComponents(year=None, month=2, day=29)) == "--02-29"
+
+    def test_year_only(self) -> None:
+        assert str(DateComponents(year=1980, month=None, day=None)) == "1980"
+
+    def test_year_month_only(self) -> None:
+        assert str(DateComponents(year=1980, month=2, day=None)) == "1980-02"

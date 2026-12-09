@@ -1,13 +1,20 @@
 [project]
 name = "macos-contacts"
 version = "0.1.0"
-description = "Add your description here"
+description = "A higher-level, Pythonic wrapper around the macOS Contacts framework, built on pyobjc-framework-Contacts"
 readme = "README.md"
 authors = [
     { name = "Maximilian Bode", email = "maximilian.bode@tngtech.com" }
 ]
 requires-python = ">=3.14"
-dependencies = []
+dependencies = [
+    "pyobjc-framework-Contacts>=10",
+]
+
+[tool.uv]
+# darwin-only project: constrain resolution so the lock never pretends to
+# support platforms pyobjc cannot install on.
+environments = ["sys_platform == 'darwin'"]
 
 [build-system]
 requires = ["uv_build>=0.13.13,<0.14.0"]
