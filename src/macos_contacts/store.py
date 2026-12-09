@@ -15,18 +15,30 @@ from macos_contacts._pyobjc import (
     NSDate,
     NSRunLoop,
 )
-from macos_contacts.errors import PermissionDenied
+from macos_contacts.errors import FetchError, PermissionDenied
 from macos_contacts.models import Contact
 
 
 class AuthorizationStatus(enum.Enum):
-    """TCC authorization state for Contacts (mirrors CNAuthorizationStatus)."""
+    """TCC authorization state for Contacts (mirrors CNAuthorizationStatus).
+
+    Total over the framework's integer values: one Apple may add that this
+    wrapper does not know yet (``limited`` joined in macOS 14) resolves to
+    ``unknown`` rather than raising ``ValueError``, keeping the pure
+    status query true to its never-raises contract. ``unknown``'s ``-1``
+    is a sentinel, not a real framework value; non-integers still raise.
+    """
 
     not_determined = 0
     restricted = 1
     denied = 2
     authorized = 3
     limited = 4
+    unknown = -1
+
+    @classmethod
+    def _missing_(cls, value: object) -> AuthorizationStatus | None:
+        return cls.unknown if isinstance(value, int) else None
 
 
 _GRANTED = (AuthorizationStatus.authorized, AuthorizationStatus.limited)
@@ -53,7 +65,11 @@ class ContactsStore:
 
     @property
     def authorization_status(self) -> AuthorizationStatus:
-        """The current TCC status. Pure query: never prompts, never raises."""
+        """The current TCC status. Pure query: never prompts, never raises.
+
+        A status value this wrapper does not know yet resolves to
+        :attr:`AuthorizationStatus.unknown`.
+        """
         return _authorization_status()
 
     def authorize(self) -> None:
@@ -108,6 +124,9 @@ class ContactsStore:
         The store's enumeration order — stable across calls, but not
         sorted (roughly insertion/account order); sort the result when
         order matters.
+
+        Raises:
+            FetchError: The enumeration failed (store-level failure).
         """
         self._ensure_authorized()
         return self._fetch(predicate=None)
@@ -124,6 +143,7 @@ class ContactsStore:
 
         Raises:
             ValueError: ``name`` is empty or whitespace only.
+            FetchError: The fetch failed (store-level failure).
         """
         if not name.strip():
             raise ValueError("name must be a non-empty string")
@@ -131,12 +151,21 @@ class ContactsStore:
         return self._fetch(predicate=CNContact.predicateForContactsMatchingName_(name))
 
     def get(self, identifier: str) -> Contact | None:
-        """The unified Contact with this identifier, or ``None``."""
+        """The unified Contact with this identifier, or ``None``.
+
+        ``None`` means no such identifier; a failed fetch raises instead.
+
+        Raises:
+            FetchError: The fetch failed (store-level failure, distinct
+                from a missing identifier).
+        """
         self._ensure_authorized()
-        raw, _error = self._store.unifiedContactWithIdentifier_keysToFetch_error_(
+        raw, error = self._store.unifiedContactWithIdentifier_keysToFetch_error_(
             identifier, list(KEYS_TO_FETCH), None
         )
         if raw is None:
+            if error is not None:
+                raise FetchError(f"Contacts fetch failed: {error}")
             return None
         return contact_from_raw(raw)
 
@@ -155,5 +184,5 @@ class ContactsStore:
             request, None, collect
         )
         if not ok:
-            raise RuntimeError(f"Contacts fetch failed: {error}")
+            raise FetchError(f"Contacts fetch failed: {error}")
         return collected

@@ -19,6 +19,7 @@ EXPECTED_SURFACE = {
     "ContactsStore",
     "ConversionWarning",
     "DateComponents",
+    "FetchError",
     "InstantMessageAddress",
     "Label",
     "LabeledValue",
@@ -35,6 +36,10 @@ class TestPublicSurface:
 
     def test_permission_denied_is_stdlib_permission_error(self) -> None:
         assert issubclass(macos_contacts.PermissionDenied, PermissionError)
+
+    def test_fetch_error_subclasses_runtime_error(self) -> None:
+        # 0.1.0 raised bare RuntimeError on fetch failure; handlers keep working.
+        assert issubclass(macos_contacts.FetchError, RuntimeError)
 
 
 class TestPlatformGuard:

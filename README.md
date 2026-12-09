@@ -37,6 +37,12 @@ for contact in contacts:
   wrapper's owned `Label` vocabulary (`mc.Label.WORK == "work"`; Apple
   stores the standards in an opaque `_$!<Work>!$_` envelope), custom labels
   verbatim (`docs/adr/0004`).
+- Label comparison is exact string equality — `Label` adds no behavior.
+  Known labels normalize to the canonical spelling (`Label.BROTHER ==
+  "brother"`, `Label.ICLOUD == "iCloud"`); labels Apple doesn't recognize
+  decode to their inner word verbatim (`"IceSkating"`); custom labels pass
+  through as entered. Compare case-insensitively (`label.lower() ==
+  Label.WORK`) when arbitrary user-entered casing must not matter.
 - Contact `note` is deliberately absent: since macOS 15 (Sequoia), Apple
   withholds contact notes from third-party apps, so the field could never
   carry a value (`docs/adr/0003`).
@@ -52,6 +58,8 @@ for contact in contacts:
   (`"muster"` finds "Mustermann", `"mueller"` misses "Müller"), word-order-insensitively,
   and matches organization names; email addresses don't match. An empty query
   raises `ValueError`.
+- A failed fetch raises `FetchError` (a `RuntimeError`); `get()` returns
+  `None` only for a genuinely missing identifier.
 - `contacts()` returns the store's enumeration order — stable across calls,
   but not sorted.
 - `PostalAddress.formatted_address` is mostly empty: Apple fills it only for

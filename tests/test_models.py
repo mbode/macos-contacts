@@ -145,6 +145,11 @@ class TestDateComponentsStr:
     def test_year_month_only(self) -> None:
         assert str(DateComponents(year=1980, month=2, day=None)) == "1980-02"
 
+    def test_year_and_day_without_month_drops_the_day(self) -> None:
+        # vCard partial dates cannot express a year and day with no month;
+        # the drop is documented behavior (issue #3).
+        assert str(DateComponents(year=1984, month=None, day=15)) == "1984"
+
 
 def _contact() -> Contact:
     """A minimal well-formed Contact with fictional data.

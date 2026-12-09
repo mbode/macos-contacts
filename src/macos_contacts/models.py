@@ -61,7 +61,13 @@ class DateComponents:
             return None
 
     def __str__(self) -> str:
-        """Format like a vCard partial date, the source format."""
+        """Format like a vCard partial date, the source format.
+
+        vCard partial dates cannot express a year with a day but no month,
+        so that combination — constructible, and preserved on the
+        instance — drops the day here:
+        ``str(DateComponents(1984, None, 15))`` is ``"1984"``.
+        """
         if self.month is None and self.day is None:
             return f"{self.year}"
         if self.year is None:
@@ -251,9 +257,12 @@ class Contact:
 
     @property
     def full_name(self) -> str:
-        """The display name: given and family name joined; falls back to the
-        organization name when the contact has no personal name (mirroring
-        CNContactFormatter)."""
+        """The display name: given name then family name, joined with a
+        space — a wrapper convenience, not a mirrored CNContact property,
+        and locale-unaware. Falls back to the organization name when the
+        contact has no personal name, the one behavior mirrored from
+        CNContactFormatter. For locale-aware display formatting, use
+        CNContactFormatter via ``raw`` (ADR-0005)."""
         joined = " ".join(part for part in (self.given_name, self.family_name) if part)
         return joined or self.organization_name
 
