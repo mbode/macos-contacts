@@ -24,4 +24,5 @@ logs, integration runs) never reaches committed text.
 
 `prek run --all-files` reaches only files git tracks. Stage new files first
 (`git add -A`, or `git add -N` to keep them unstaged) or the hooks skip
-them silently.
+them silently. The hook suite is configured under `[tool.prek]` in
+`pyproject.toml` — there is no `.pre-commit-config.yaml`.
