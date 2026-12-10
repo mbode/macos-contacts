@@ -1,6 +1,6 @@
 [project]
 name = "macos-contacts"
-version = "0.2.0"
+version = "0.3.0"
 description = "A higher-level, Pythonic wrapper around the macOS Contacts framework, built on pyobjc-framework-Contacts"
 readme = "README.md"
 authors = [
