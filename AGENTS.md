@@ -30,3 +30,9 @@ logs, integration runs) never reaches committed text.
 (`git add -A`, or `git add -N` to keep them unstaged) or the hooks skip
 them silently. The hook suite is configured under `[tool.prek]` in
 `pyproject.toml` — there is no `.pre-commit-config.yaml`.
+
+Write-path and conversion changes also need the real-store integration
+suite, which never runs in CI (a plain `pytest` skips it): run
+`MACOS_CONTACTS_INTEGRATION=1 uv run pytest tests/test_integration.py`
+locally — the first run triggers the macOS permission prompt, attributed
+to your terminal app.
