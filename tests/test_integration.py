@@ -6,7 +6,8 @@ app). This suite is also the acceptance test for the fetchability of the
 ``creationDate``/``modificationDate`` keys, whose constants are absent
 from pyobjc's metadata (see ADR-0001), and for the write path's
 real-save semantics (ADR-0006): post-save identifier assignment, label
-re-encoding through the store, and deletes that really delete.
+re-encoding through the store, deletes that really delete, and minimal
+construction landing as the store's fresh-contact state.
 """
 
 import datetime
@@ -218,6 +219,41 @@ def test_write_roundtrip_add_update_delete(store: ContactsStore) -> None:
         store.delete(updated)
         # The deleted id must read back as missing — the code-200 repair
         # in get() is load-bearing here (issue #12).
+        assert store.get(created.identifier) is None
+    finally:
+        # Cleanup-on-failure (issue #12): remove the probe whatever
+        # happened above — but only if it is still there.
+        survivor = store.get(created.identifier)
+        if survivor is not None:
+            store.delete(survivor)
+
+
+def test_write_roundtrip_minimal_construction(store: ContactsStore) -> None:
+    """Minimal construction is the idiomatic add() input: every omitted
+    field lands as the store's fresh-contact state (the construction
+    defaults' rationale), not as an error.
+    """
+    probe = Contact(given_name="Rita", family_name="Mustermann")
+    created = store.add(probe)
+    try:
+        assert created.identifier  # the store assigned one, add() returned it
+        assert created.full_name == "Rita Mustermann"
+        assert created.given_name == "Rita"
+        assert created.family_name == "Mustermann"
+        assert created.middle_name == ""
+        assert created.organization_name == ""
+        assert created.job_title == ""
+        assert created.phone_numbers == []
+        assert created.email_addresses == []
+        assert created.postal_addresses == []
+        assert created.url_addresses == []
+        assert created.dates == []
+        assert created.birthday is None
+        assert created.instant_message_addresses == []
+        assert created.social_profiles == []
+        assert created.contact_relations == []
+
+        store.delete(created)
         assert store.get(created.identifier) is None
     finally:
         # Cleanup-on-failure (issue #12): remove the probe whatever

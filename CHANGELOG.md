@@ -35,6 +35,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   class — so a `LabeledValue` constructed with a narrower inferred value
   type (a string literal) type-checks against the model's
   `LabeledValue[str]` field types.
+- Model construction is keyword-only, and every `Contact` and
+  `PostalAddress` field defaults to the store's absence encoding — `""`
+  for unset strings, `[]` for empty property lists, `None` for absent
+  dates — the same way fetched contacts spell absence, so
+  `mc.Contact(given_name="Max", family_name="Mustermann")` is the
+  idiomatic `add()` input and the whole-field spell-out is gone;
+  `Contact()` (the fresh-contact state) is a valid value. Positional
+  construction, legal since 0.1.0, was a transposition hazard across
+  same-typed fields and is removed.
 
 ### Fixed
 - `get()` returns `None` for a missing identifier on macOS 27, which

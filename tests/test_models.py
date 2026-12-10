@@ -13,6 +13,7 @@ from macos_contacts import (
     Label,
     LabeledValue,
     PhoneNumber,
+    PostalAddress,
 )
 
 
@@ -203,3 +204,96 @@ class TestContactEquality:
     def test_a_structured_field_difference_still_compares_unequal(self) -> None:
         different = dataclasses.replace(_contact(), given_name="Max")
         assert _contact() != different
+
+
+class TestContactConstruction:
+    """Every field defaults to the store's fresh-contact state.
+
+    Absence encodes exactly as the store round-trips it — ``""`` for
+    unset strings, ``[]`` for empty property lists, ``None`` for absent
+    dates — so construction spells only what it means and ``add()``
+    accepts the result. A factory was rejected: an all-empty value is
+    already coherent (the store's own state for a brand-new contact),
+    so there is no stricter constructor for it to preserve.
+    """
+
+    def test_no_arguments_is_the_fresh_contact_state(self) -> None:
+        contact = Contact()
+        assert dataclasses.asdict(contact) == {
+            "identifier": "",
+            "contact_type": ContactType.person,
+            "given_name": "",
+            "middle_name": "",
+            "family_name": "",
+            "previous_family_name": "",
+            "name_prefix": "",
+            "name_suffix": "",
+            "nickname": "",
+            "phonetic_given_name": "",
+            "phonetic_middle_name": "",
+            "phonetic_family_name": "",
+            "phonetic_organization_name": "",
+            "organization_name": "",
+            "department_name": "",
+            "job_title": "",
+            "phone_numbers": [],
+            "email_addresses": [],
+            "postal_addresses": [],
+            "url_addresses": [],
+            "dates": [],
+            "birthday": None,
+            "non_gregorian_birthday": None,
+            "instant_message_addresses": [],
+            "social_profiles": [],
+            "contact_relations": [],
+            "creation_date": None,
+            "modification_date": None,
+            "image_data_available": False,
+            "raw": None,
+        }
+
+    def test_minimal_construction_spells_only_what_it_means(self) -> None:
+        contact = Contact(given_name="Erika", family_name="Mustermann")
+        assert contact.full_name == "Erika Mustermann"
+        assert contact.phone_numbers == []
+
+    def test_list_defaults_are_independent_instances(self) -> None:
+        # default_factory, never a shared default: one instance's list
+        # must not be another's object.
+        assert Contact().phone_numbers is not Contact().phone_numbers
+
+    def test_positional_construction_is_rejected(self) -> None:
+        # A 29-field flat value is a transposition hazard; keywords only.
+        with pytest.raises(TypeError):
+            Contact("", ContactType.person)  # ty: ignore[too-many-positional-arguments]
+
+
+class TestPostalAddressConstruction:
+    """Every field defaults to ``""`` — the absence encoding the store
+    round-trips for unset address parts — and construction is keyword-only.
+    """
+
+    def test_no_arguments_is_the_absent_address(self) -> None:
+        assert dataclasses.asdict(PostalAddress()) == {
+            "street": "",
+            "sub_locality": "",
+            "city": "",
+            "sub_administrative_area": "",
+            "state": "",
+            "postal_code": "",
+            "country": "",
+            "iso_country_code": "",
+            "formatted_address": "",
+        }
+
+    def test_minimal_construction_spells_only_the_parts_it_has(self) -> None:
+        address = PostalAddress(street="Musterstraße 1", city="Musterstadt")
+        assert (address.street, address.city, address.country) == (
+            "Musterstraße 1",
+            "Musterstadt",
+            "",
+        )
+
+    def test_positional_construction_is_rejected(self) -> None:
+        with pytest.raises(TypeError):
+            PostalAddress("", "")  # ty: ignore[too-many-positional-arguments]

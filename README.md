@@ -28,16 +28,10 @@ me = store.get(contacts[0].identifier)  # Contact | None
 for contact in contacts:
     print(contact.full_name, [e.value for e in contact.email_addresses])
 
-# Writes, value-shaped like the reads (docs/adr/0006)
-created = store.add(
-    mc.Contact(
-        identifier="",  # ignored — the store assigns the real one
-        contact_type=mc.ContactType.person,
-        given_name="Max",
-        family_name="Mustermann",
-        # … every remaining field mirrors the Contacts vocabulary …
-    )
-)
+# Writes, value-shaped like the reads (docs/adr/0006). Construction is
+# keyword-only and every field defaults to the store's absence encoding,
+# so it spells only what it means.
+created = store.add(mc.Contact(given_name="Max", family_name="Mustermann"))
 updated = store.update(replace(created, given_name="Maximilian"))
 store.delete(updated)
 ```
@@ -75,6 +69,11 @@ store.delete(updated)
   entirely; `delete(contact)` resolves the backing record(s) behind the
   identifier and deletes each, then verifies, because the framework
   reports success for no-ops.
+- Model construction is keyword-only, and every `Contact` and
+  `PostalAddress` field defaults to the store's absence encoding (`""`,
+  `[]`, `None`) — the same way fetched contacts spell absence — so
+  `mc.Contact(given_name="Max", family_name="Mustermann")` is the idiomatic
+  `add()` input. `Contact()` is the fresh-contact state, a valid value.
 - A failed save raises `SaveError` (a `RuntimeError`) carrying the
   framework error's `.code` and `.error`; denial raises the same
   `PermissionDenied` as reads. macOS blocks third-party changes to

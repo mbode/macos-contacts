@@ -192,7 +192,7 @@ class SocialProfile:
     displayname: str
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class PostalAddress:
     """A postal address (mirrors CNPostalAddress).
 
@@ -200,20 +200,25 @@ class PostalAddress:
     only for addresses it geocoded itself (Contacts-UI-created); imported
     and legacy addresses carry an empty string — assemble from the
     structured fields instead.
+
+    Every field defaults to ``""`` — the absence encoding the store
+    round-trips for unset address parts — so construction spells only
+    the parts it has. Keyword-only: nine same-typed fields in a row are
+    a transposition hazard.
     """
 
-    street: str
-    sub_locality: str
-    city: str
-    sub_administrative_area: str
-    state: str
-    postal_code: str
-    country: str
-    iso_country_code: str
-    formatted_address: str
+    street: str = ""
+    sub_locality: str = ""
+    city: str = ""
+    sub_administrative_area: str = ""
+    state: str = ""
+    postal_code: str = ""
+    country: str = ""
+    iso_country_code: str = ""
+    formatted_address: str = ""
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class Contact:
     """A person or organization in the Address Book, fully converted.
 
@@ -222,38 +227,50 @@ class Contact:
     ``raw`` keeps the underlying ObjC object as the escape hatch — it is not
     part of the value: two contacts with identical structured fields compare
     equal regardless of their ``raw`` objects.
+
+    Every field defaults to the store's fresh-contact state — ``""`` for
+    unset strings, ``[]`` for empty property lists, ``None`` for absent
+    dates — the same encoding the store round-trips for absence, so
+    construction spells only what it means and ``add()`` accepts the
+    result. A factory was rejected: an all-empty value is already
+    coherent (the store's own state for a brand-new contact), so there
+    is no stricter constructor for it to preserve. Keyword-only: flat
+    same-typed fields in a row are a transposition hazard. Per-field
+    validation of what is given still applies.
     """
 
-    identifier: str
-    contact_type: ContactType
-    given_name: str
-    middle_name: str
-    family_name: str
-    previous_family_name: str
-    name_prefix: str
-    name_suffix: str
-    nickname: str
-    phonetic_given_name: str
-    phonetic_middle_name: str
-    phonetic_family_name: str
-    phonetic_organization_name: str
-    organization_name: str
-    department_name: str
-    job_title: str
-    phone_numbers: list[LabeledValue[PhoneNumber]]
-    email_addresses: list[LabeledValue[str]]
-    postal_addresses: list[LabeledValue[PostalAddress]]
-    url_addresses: list[LabeledValue[str]]
-    dates: list[LabeledValue[DateComponents]]
-    birthday: DateComponents | None
-    non_gregorian_birthday: DateComponents | None
-    instant_message_addresses: list[LabeledValue[InstantMessageAddress]]
-    social_profiles: list[LabeledValue[SocialProfile]]
-    contact_relations: list[LabeledValue[ContactRelation]]
-    creation_date: datetime.datetime | None
-    modification_date: datetime.datetime | None
-    image_data_available: bool
-    raw: Any = field(compare=False)
+    identifier: str = ""
+    contact_type: ContactType = ContactType.person
+    given_name: str = ""
+    middle_name: str = ""
+    family_name: str = ""
+    previous_family_name: str = ""
+    name_prefix: str = ""
+    name_suffix: str = ""
+    nickname: str = ""
+    phonetic_given_name: str = ""
+    phonetic_middle_name: str = ""
+    phonetic_family_name: str = ""
+    phonetic_organization_name: str = ""
+    organization_name: str = ""
+    department_name: str = ""
+    job_title: str = ""
+    phone_numbers: list[LabeledValue[PhoneNumber]] = field(default_factory=list)
+    email_addresses: list[LabeledValue[str]] = field(default_factory=list)
+    postal_addresses: list[LabeledValue[PostalAddress]] = field(default_factory=list)
+    url_addresses: list[LabeledValue[str]] = field(default_factory=list)
+    dates: list[LabeledValue[DateComponents]] = field(default_factory=list)
+    birthday: DateComponents | None = None
+    non_gregorian_birthday: DateComponents | None = None
+    instant_message_addresses: list[LabeledValue[InstantMessageAddress]] = field(
+        default_factory=list
+    )
+    social_profiles: list[LabeledValue[SocialProfile]] = field(default_factory=list)
+    contact_relations: list[LabeledValue[ContactRelation]] = field(default_factory=list)
+    creation_date: datetime.datetime | None = None
+    modification_date: datetime.datetime | None = None
+    image_data_available: bool = False
+    raw: Any = field(default=None, compare=False)
 
     @property
     def full_name(self) -> str:
