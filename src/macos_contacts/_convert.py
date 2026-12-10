@@ -187,6 +187,20 @@ def _contact_type(raw: Any) -> ContactType:
     raise ValueError(f"unknown CNContactType: {raw!r}")
 
 
+def _cn_contact_type(value: ContactType) -> Any:
+    """Model -> ``CNContactType``: the reverse of :func:`_contact_type`.
+
+    The field is writable per issue #15's measurements: the store honors
+    the kind set before the first save (``add()``) and changed on an
+    existing record (``update()``), in both directions.
+    """
+    if value is ContactType.person:
+        return CNContactTypePerson
+    if value is ContactType.organization:
+        return CNContactTypeOrganization
+    raise ValueError(f"unknown ContactType: {value!r}")
+
+
 def _phone_number(raw: Any) -> PhoneNumber:
     return PhoneNumber(string_value=_opt_str(raw.stringValue()))
 
@@ -357,7 +371,7 @@ class _FieldSpec(NamedTuple):
 
 _SPEC: dict[str, _FieldSpec] = {
     "identifier": _FieldSpec("identifier", _plain(_opt_str), None),
-    "contact_type": _FieldSpec("contactType", _plain(_contact_type), None),
+    "contact_type": _FieldSpec("contactType", _plain(_contact_type), _cn_contact_type),
     "given_name": _FieldSpec("givenName", _plain(_opt_str), _identity),
     "middle_name": _FieldSpec("middleName", _plain(_opt_str), _identity),
     "family_name": _FieldSpec("familyName", _plain(_opt_str), _identity),
@@ -436,9 +450,12 @@ KEYS_TO_FETCH: tuple[str, ...] = tuple(spec.key for spec in _SPEC.values())
 
 #: The writable model fields mapped to their (key, write converter)
 #: pairs — exactly the fields carrying a write converter in ``_SPEC``.
-#: The store-assigned and framework-derived fields (identifier,
-#: contact_type, the dates, the image flag) are excluded; ``update()``
-#: diffs over these and nothing else (ADR-0006).
+#: The store-assigned and framework-derived fields (identifier, the
+#: dates, the image flag) are excluded; ``update()`` diffs over these
+#: and nothing else (ADR-0006). ``contact_type`` carries a write
+#: converter too — the store honors the kind on both save paths
+#: (measured, issue #15) — so ``add()`` creates with the input's kind
+#: and a changed kind joins the update diff.
 _WRITABLE_SPEC: dict[str, tuple[str, Callable[[Any], Any]]] = {
     field: (spec.key, spec.write)
     for field, spec in _SPEC.items()

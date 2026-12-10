@@ -21,6 +21,8 @@ from macos_contacts._convert import (
 )
 from macos_contacts._pyobjc import (
     CNContactRelation,
+    CNContactTypeOrganization,
+    CNContactTypePerson,
     CNInstantMessageAddress,
     CNLabeledValue,
     CNMutableContact,
@@ -433,6 +435,21 @@ class TestMutableContactFromContact:
             else:
                 assert round_tripped == original, field
 
+    def test_carries_the_contact_type(self) -> None:
+        # contactType is a writable field (issue #15's measurements: the
+        # store honors the kind before the first save, and on existing
+        # records), so the conversion carries the input's kind — an
+        # organization-typed input must not silently become a person.
+        person = mutable_contact_from_contact(Contact(given_name="Rita"))
+        assert person.contactType() == CNContactTypePerson
+        organization = mutable_contact_from_contact(
+            Contact(
+                contact_type=ContactType.organization,
+                organization_name="Musterfirma GmbH",
+            )
+        )
+        assert organization.contactType() == CNContactTypeOrganization
+
     def test_standard_labels_re_encode_into_apples_envelope(self, raw_contact) -> None:
         # The read side normalizes envelope labels to canonical words
         # (ADR-0004); the write side inverts that map so Contacts.app keeps
@@ -477,11 +494,12 @@ class TestMutableContactFromContact:
     def test_writable_fields_exclude_the_read_only_ones(self) -> None:
         # The store-assigned and framework-derived fields never carry a
         # write converter, so update()'s diff skips them and add() never
-        # sets them (issue #12). The exclusion set is the issue's literal
-        # list — independent of the _SPEC derivation.
+        # sets them (issue #12). contact_type left this exclusion when
+        # #15's measurements showed the store honors the kind on both
+        # save paths. The set is the literal list — independent of the
+        # _SPEC derivation.
         assert set(WRITABLE_FIELDS) == set(_SPEC) - {
             "identifier",
-            "contact_type",
             "creation_date",
             "modification_date",
             "image_data_available",
@@ -516,3 +534,15 @@ class TestSetDifferingFields:
         fresh = contact_from_raw(raw_contact)
         mutable = fresh.raw.mutableCopy()
         assert set_differing_fields(mutable, fresh, fresh) == []
+
+    def test_changed_contact_type_joins_the_diff(self, raw_contact) -> None:
+        # Measured (issue #15): the store accepts a kind change on an
+        # existing record, so a differing contact_type is written like
+        # any other differing writable field.
+        fresh = contact_from_raw(raw_contact)
+        mutable = fresh.raw.mutableCopy()
+        changed = set_differing_fields(
+            mutable, fresh, replace(fresh, contact_type=ContactType.organization)
+        )
+        assert changed == ["contact_type"]
+        assert mutable.contactType() == CNContactTypeOrganization

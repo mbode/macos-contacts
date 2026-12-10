@@ -234,10 +234,12 @@ class ContactsStore:
         """Create ``contact`` in the default container and return the stored value.
 
         The input's ``identifier`` is ignored — the store assigns one, and
-        the returned :class:`Contact` carries it. Only the default
-        container is targeted; containers arrive with the groups/accounts
-        API (#8). Read-only fields (``contact_type``, the store dates, the
-        image flag) and the OS-withheld ``note`` (ADR-0003) are never
+        the returned :class:`Contact` carries it. The input's
+        ``contact_type`` is carried onto the created record (measured:
+        the store honors the kind set before the first save, issue #15).
+        Only the default container is targeted; containers arrive with
+        the groups/accounts API (#8). Read-only fields (the store dates,
+        the image flag) and the OS-withheld ``note`` (ADR-0003) are never
         written.
 
         The save is verified — this framework reports success for no-ops,
@@ -276,9 +278,10 @@ class ContactsStore:
         ``mutableCopy`` of the fetched raw — the one object kind a save
         request accepts. A value that differs nowhere skips the save
         entirely (no ``modification_date`` bump) and returns the current
-        value. ``identifier``, ``contact_type``, the store dates, the
-        image flag, and the OS-withheld ``note`` (ADR-0003) are never
-        written.
+        value. ``contact_type`` is among the diffed fields — the store
+        accepts a kind change on an existing record (measured, issue #15)
+        — while ``identifier``, the store dates, the image flag, and the
+        OS-withheld ``note`` (ADR-0003) are never written.
 
         The return is the authoritative post-save value, fetched fresh.
 

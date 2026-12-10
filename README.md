@@ -63,12 +63,13 @@ store.delete(updated)
 - Image data is not fetched — only the `image_data_available` flag.
 - Writes are value-shaped like the reads (`docs/adr/0006`): `add(contact)`
   creates in the default container and returns the stored value under the
-  store-assigned identifier; `update(contact)` applies the handed value as
-  a surgical diff — only the writable fields that differ from the store's
-  current value are set, and a value that differs nowhere skips the save
-  entirely; `delete(contact)` resolves the backing record(s) behind the
-  identifier and deletes each, then verifies, because the framework
-  reports success for no-ops.
+  store-assigned identifier, carrying the input's `contact_type` onto the
+  created record; `update(contact)` applies the handed value as a
+  surgical diff — only the writable fields that differ from the store's
+  current value are set, a changed `contact_type` included, and a value
+  that differs nowhere skips the save entirely; `delete(contact)` resolves
+  the backing record(s) behind the identifier and deletes each, then
+  verifies, because the framework reports success for no-ops.
 - Model construction is keyword-only, and every `Contact` and
   `PostalAddress` field defaults to the store's fresh-contact state — `""`
   for unset strings, `[]` for empty property lists, `None` for absent

@@ -11,12 +11,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Write support, value-shaped like the reads (`docs/adr/0006`):
   - `add(contact)` — create the contact in the default container and
     return the stored value under the store-assigned identifier; the
-    input's `identifier` is ignored.
+    input's `identifier` is ignored, and its `contact_type` is carried
+    onto the created record — the store honors the kind set before the
+    first save (measured, `docs/adr/0006`).
   - `update(contact)` — write the handed value to the record its
     identifier addresses, as a surgical diff: only the writable fields
-    that differ from the store's current value are set, on a
-    `mutableCopy` of the fetched raw. A value that differs nowhere
-    skips the save entirely (no `modification_date` bump).
+    that differ from the store's current value are set — a changed
+    `contact_type` among them, for the store honors kind changes on
+    existing records (measured, `docs/adr/0006`) — on a `mutableCopy`
+    of the fetched raw. A value that differs nowhere skips the save
+    entirely (no `modification_date` bump).
   - `delete(contact)` — resolve the backing record(s) behind the
     identifier (the linked members for a linked contact), delete each
     individually, and re-verify afterwards, because the framework

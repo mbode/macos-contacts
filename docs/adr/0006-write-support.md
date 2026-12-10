@@ -25,6 +25,13 @@ second CardDAV account, including a cross-account linked pair):
 - **Only `CNMutableContact` objects may enter a `CNSaveRequest`.** A
   fetched `CNContact` raw commits the change, then crashes the process
   (`-[CNContact setSnapshot:]`).
+- **`contactType` is writable on both save paths** (measured, issue #15):
+  the kind set on a `CNMutableContact` before the first save persists —
+  `add()` creates with the input's kind, so an organization-typed input
+  no longer silently becomes a person — and a changed kind on an existing
+  record is honored by `updateContact:`, person→organization and back.
+  `contact_type` therefore joined the diff's writable set; `identifier`,
+  the store dates, and the image flag stay excluded.
 - **Note-bearing contacts reject third-party updates** with
   `NSCocoaErrorDomain` 134092 — daemon-side, no client-side workaround (the
   write-side twin of ADR-0003's read-side withholding). The live error's

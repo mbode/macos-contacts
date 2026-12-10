@@ -22,8 +22,12 @@ from macos_contacts import (
     SaveError,
 )
 from macos_contacts._convert import KEYS_TO_FETCH, contact_from_raw
-from macos_contacts._pyobjc import CNContactTypePerson, CNMutableContact
-from macos_contacts.models import Contact, DateComponents
+from macos_contacts._pyobjc import (
+    CNContactTypeOrganization,
+    CNContactTypePerson,
+    CNMutableContact,
+)
+from macos_contacts.models import Contact, ContactType, DateComponents
 
 
 def _to_key(field_name: str) -> str:
@@ -366,11 +370,36 @@ class TestAdd:
         assert container is None
         assert isinstance(mutable, CNMutableContact)
         assert mutable.givenName() == "Max"  # the full value was written
+        assert mutable.contactType() == CNContactTypePerson  # the kind too (#15)
         assert request.transaction_author == "macos-contacts"
         # The return is the authoritative value under the store-assigned
         # identifier, never the input's.
         assert result.job_title == "Seer"
         assert result.identifier == "created:ABPerson"
+
+    def test_add_carries_the_input_contact_type(self, monkeypatch) -> None:
+        # The input's kind rides the created record: the store honors a
+        # contactType set before the first save (measured, issue #15) —
+        # an organization-typed input must not silently become a person.
+        raw = _FakeRaw(
+            identifier="created:ABPerson",
+            contactType=CNContactTypeOrganization,
+            organizationName="Musterfirma GmbH",
+        )
+        store = _fake_backed_store(monkeypatch, get=(raw, None))
+        result = store.add(
+            contact_from_raw(
+                _FakeRaw(
+                    contactType=CNContactTypeOrganization,
+                    organizationName="Musterfirma GmbH",
+                )
+            )
+        )
+        [request] = _RecordingSaveRequest.instances
+        [(op, mutable, _container)] = request.calls
+        assert op == "add"
+        assert mutable.contactType() == CNContactTypeOrganization
+        assert result.contact_type is ContactType.organization
 
     def test_add_treats_success_without_a_visible_contact_as_failure(
         self, monkeypatch
@@ -449,6 +478,29 @@ class TestUpdate:
         handed = replace(contact_from_raw(fresh_raw), given_name="Max")
         with pytest.raises(SaveError, match="no longer visible"):
             store.update(handed)
+
+    def test_update_writes_a_changed_contact_type(self, monkeypatch) -> None:
+        # The store accepts a kind change on an existing record (measured,
+        # issue #15), so a differing contact_type joins the surgical diff
+        # — and here it is the only difference, so it is the only write.
+        fresh_raw = _FakeRaw(identifier="real:ABPerson", givenName="Erika")
+        saved_raw = _FakeRaw(
+            identifier="real:ABPerson",
+            givenName="Erika",
+            contactType=CNContactTypeOrganization,
+        )
+        store = _fake_backed_store(
+            monkeypatch, gets=[(fresh_raw, None), (saved_raw, None)]
+        )
+        handed = replace(
+            contact_from_raw(fresh_raw), contact_type=ContactType.organization
+        )
+        result = store.update(handed)
+        [request] = _RecordingSaveRequest.instances
+        [(op, mutable)] = request.calls
+        assert op == "update"
+        assert mutable.calls == [("setContactType_", CNContactTypeOrganization)]
+        assert result.contact_type is ContactType.organization
 
     def test_update_maps_the_note_wall_to_a_plain_language_save_error(
         self, monkeypatch
