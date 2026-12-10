@@ -13,6 +13,12 @@ second CardDAV account, including a cross-account linked pair):
   presentation id matching no backing record, and member identifiers
   resolve only to the unified presentation — a member record is not
   addressable through the unified API.
+- **Unification groups form on their own.** A contact created in a second
+  account with the same given and family names as a default-container one
+  unified with it immediately — no manual link, no user action (0.3.0
+  test drive). Unification is not something a user opts into: same-name
+  contacts may already share a group, and `delete` resolves whatever the
+  group contains.
 - **Unification does not span deletes.** Handing a unified contact to
   `deleteContact:` reports success and deletes *nothing*. Only backing
   records can be deleted, each as a `CNMutableContact`.
@@ -21,8 +27,10 @@ second CardDAV account, including a cross-account linked pair):
   (`-[CNContact setSnapshot:]`).
 - **Note-bearing contacts reject third-party updates** with
   `NSCocoaErrorDomain` 134092 — daemon-side, no client-side workaround (the
-  write-side twin of ADR-0003's read-side withholding). Deletes of the
-  same contacts succeed. Notes accumulate through ordinary Contacts.app
+  write-side twin of ADR-0003's read-side withholding). The live error's
+  description is nil — nested "during faulting" debris, no usable message;
+  domain and code carry all the signal. Deletes of the same contacts
+  succeed. Notes accumulate through ordinary Contacts.app
   behavior (merges park unmergeable fields in the note), so the affected
   population — ~8% of one measured real book — replenishes itself.
 
@@ -49,8 +57,9 @@ surfaces as a `SaveError` whose message says plainly that macOS blocks
 third-party updates of note-bearing contacts and names the escape hatches
 (edit it in Contacts.app; use an app holding Apple's notes entitlement).
 Partial dates are not pre-validated — the store's `CNErrorDomain` 302
-rejection of year-only values names the offending key paths, which is
-richer than any pre-check (cross-project measurement, cited).
+rejection of year-only values names the offending key paths
+(`CNKeyPaths = [birthday.month, birthday.day]`), which is richer than any
+pre-check (cross-project citation, re-measured in the 0.3.0 test drive).
 
 ## Considered Options
 
