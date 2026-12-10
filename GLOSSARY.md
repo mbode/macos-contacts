@@ -13,6 +13,10 @@ _Avoid_: contacts list, contacts database
 A person or organization in the **Address Book**, as presented by the Contacts framework's unified view — one **Contact** may combine records from several **Accounts**. It is a presentation over those records, not one of them: its identifier names the unified whole, and an edit to it reaches every record it combines.
 _Avoid_: person, vCard, card, record
 
+**Fresh-Contact State**:
+The value a brand-new **Contact** carries before anything is set: absence throughout — empty strings, empty **Labeled Value** lists, no dates, no image — under the store's default kind, a person.
+_Avoid_: blank contact, empty contact
+
 **Account**:
 A synchronized contacts source (e.g. iCloud, Exchange) contributing records to the **Address Book**.
 _Avoid_: provider, service

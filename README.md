@@ -70,10 +70,11 @@ store.delete(updated)
   identifier and deletes each, then verifies, because the framework
   reports success for no-ops.
 - Model construction is keyword-only, and every `Contact` and
-  `PostalAddress` field defaults to the store's absence encoding (`""`,
-  `[]`, `None`) — the same way fetched contacts spell absence — so
+  `PostalAddress` field defaults to the store's fresh-contact state — `""`
+  for unset strings, `[]` for empty property lists, `None` for absent
+  dates, the same way fetched contacts spell absence — so
   `mc.Contact(given_name="Max", family_name="Mustermann")` is the idiomatic
-  `add()` input. `Contact()` is the fresh-contact state, a valid value.
+  `add()` input. `Contact()` is that state, a valid value.
 - A failed save raises `SaveError` (a `RuntimeError`) carrying the
   framework error's `.code` and `.error`; denial raises the same
   `PermissionDenied` as reads. macOS blocks third-party changes to

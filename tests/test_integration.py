@@ -12,6 +12,8 @@ construction landing as the store's fresh-contact state.
 
 import datetime
 import os
+from collections.abc import Generator
+from contextlib import contextmanager
 from dataclasses import replace
 
 import pytest
@@ -42,6 +44,25 @@ def store() -> ContactsStore:
     store = ContactsStore()
     store.authorize()  # prompts on the very first run only
     return store
+
+
+@contextmanager
+def _added_probe(
+    store: ContactsStore, probe: Contact
+) -> Generator[Contact, None, None]:
+    """The probe, added — and removed again whatever happens inside.
+
+    Issue #12's cleanup-on-failure convention, shared by every
+    write-path probe: the ``finally`` sweep deletes a surviving probe,
+    but only if it is still there.
+    """
+    created = store.add(probe)
+    try:
+        yield created
+    finally:
+        survivor = store.get(created.identifier)
+        if survivor is not None:
+            store.delete(survivor)
 
 
 def test_authorize_is_idempotent(store: ContactsStore) -> None:
@@ -93,7 +114,7 @@ def test_write_roundtrip_add_update_delete(store: ContactsStore) -> None:
     """The write path end to end (issue #12): add, surgical update, delete.
 
     Everything runs on one fictional probe contact (the Mustermann
-    pattern, AGENTS.md); the ``finally`` removes it whatever happens, so
+    pattern, AGENTS.md); ``_added_probe`` removes it whatever happens, so
     this suite only ever touches a contact it created. Labeled Value
     identifiers are store-assigned, so list fields compare by
     (label, value) pairs, never by identifier.
@@ -167,8 +188,7 @@ def test_write_roundtrip_add_update_delete(store: ContactsStore) -> None:
         image_data_available=False,
         raw=None,
     )
-    created = store.add(probe)
-    try:
+    with _added_probe(store, probe) as created:
         assert created.identifier  # the store assigned one, add() returned it
         assert created.given_name == "Max"
         assert created.family_name == "Mustermann"
@@ -220,12 +240,6 @@ def test_write_roundtrip_add_update_delete(store: ContactsStore) -> None:
         # The deleted id must read back as missing — the code-200 repair
         # in get() is load-bearing here (issue #12).
         assert store.get(created.identifier) is None
-    finally:
-        # Cleanup-on-failure (issue #12): remove the probe whatever
-        # happened above — but only if it is still there.
-        survivor = store.get(created.identifier)
-        if survivor is not None:
-            store.delete(survivor)
 
 
 def test_write_roundtrip_minimal_construction(store: ContactsStore) -> None:
@@ -234,8 +248,7 @@ def test_write_roundtrip_minimal_construction(store: ContactsStore) -> None:
     defaults' rationale), not as an error.
     """
     probe = Contact(given_name="Rita", family_name="Mustermann")
-    created = store.add(probe)
-    try:
+    with _added_probe(store, probe) as created:
         assert created.identifier  # the store assigned one, add() returned it
         assert created.full_name == "Rita Mustermann"
         assert created.given_name == "Rita"
@@ -255,9 +268,3 @@ def test_write_roundtrip_minimal_construction(store: ContactsStore) -> None:
 
         store.delete(created)
         assert store.get(created.identifier) is None
-    finally:
-        # Cleanup-on-failure (issue #12): remove the probe whatever
-        # happened above — but only if it is still there.
-        survivor = store.get(created.identifier)
-        if survivor is not None:
-            store.delete(survivor)

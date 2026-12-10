@@ -36,7 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   type (a string literal) type-checks against the model's
   `LabeledValue[str]` field types.
 - Model construction is keyword-only, and every `Contact` and
-  `PostalAddress` field defaults to the store's absence encoding — `""`
+  `PostalAddress` field defaults to the store's fresh-contact state — `""`
   for unset strings, `[]` for empty property lists, `None` for absent
   dates — the same way fetched contacts spell absence, so
   `mc.Contact(given_name="Max", family_name="Mustermann")` is the

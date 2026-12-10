@@ -235,8 +235,7 @@ class Contact:
     result. A factory was rejected: an all-empty value is already
     coherent (the store's own state for a brand-new contact), so there
     is no stricter constructor for it to preserve. Keyword-only: flat
-    same-typed fields in a row are a transposition hazard. Per-field
-    validation of what is given still applies.
+    same-typed fields in a row are a transposition hazard.
     """
 
     identifier: str = ""

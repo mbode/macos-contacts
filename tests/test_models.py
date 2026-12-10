@@ -212,9 +212,8 @@ class TestContactConstruction:
     Absence encodes exactly as the store round-trips it — ``""`` for
     unset strings, ``[]`` for empty property lists, ``None`` for absent
     dates — so construction spells only what it means and ``add()``
-    accepts the result. A factory was rejected: an all-empty value is
-    already coherent (the store's own state for a brand-new contact),
-    so there is no stricter constructor for it to preserve.
+    accepts the result. The design rationale lives in ``Contact``'s
+    docstring.
     """
 
     def test_no_arguments_is_the_fresh_contact_state(self) -> None:
